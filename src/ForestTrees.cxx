@@ -62,6 +62,7 @@ void RequireLeaf(TChain *t, const TString &name, const char *type) {
 void EventInfo::Check(TChain *t, bool isMC) {
   RequireLeaf(t, "vz", "Float_t");
   RequireLeaf(t, "hiBin", "Int_t");
+  RequireLeaf(t, "hiHF", "Float_t");
   if (isMC) {
     RequireLeaf(t, "weight", "Float_t");
     RequireLeaf(t, "pthat", "Float_t");
@@ -69,7 +70,7 @@ void EventInfo::Check(TChain *t, bool isMC) {
 }
 
 EventInfo::EventInfo(TTreeReader &r, bool isMC)
-    : vz(r, "vz"), hiBin(r, "hiBin") {
+    : vz(r, "vz"), hiBin(r, "hiBin"), hiHF(r, "hiHF") {
   if (isMC) {
     weight.emplace(r, "weight");
     pthat.emplace(r, "pthat");

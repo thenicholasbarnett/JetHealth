@@ -24,13 +24,14 @@ void MakeToyForest(const char *path) {
 
   TDirectory *dEvt = f.mkdir("hiEvtAnalyzer");
   dEvt->cd();
-  Float_t vz, weight, pthat;
+  Float_t vz, weight, pthat, hiHF;
   Int_t hiBin;
   TTree tEvt("HiTree", "");
   tEvt.Branch("vz", &vz, "vz/F");
   tEvt.Branch("hiBin", &hiBin, "hiBin/I");
   tEvt.Branch("weight", &weight, "weight/F");
   tEvt.Branch("pthat", &pthat, "pthat/F");
+  tEvt.Branch("hiHF", &hiHF, "hiHF/F");
 
   TDirectory *dSkim = f.mkdir("skimanalysis");
   dSkim->cd();
@@ -70,6 +71,7 @@ void MakeToyForest(const char *path) {
   for (Int_t i = 0; i < 4; i++) {
     vz = vzs[i];
     hiBin = 30;
+    hiHF = 1600.0;
     weight = 2.0;
     pthat = 50.0;
     ppv = 1;
@@ -159,7 +161,34 @@ int main() {
   TH1D *fl = resp->Projection(5);
   assert(fl->GetBinContent(fl->GetXaxis()->FindBin(6)) == 2.0);
 
+  // forest hiBin when there's no table
+  TH1D *hd = (TH1D *)fo.Get("hhiBin_diff");
+  assert(hd->GetBinContent(hd->FindBin(0.0)) == 2.0);
   fo.Close();
+
+  // toy table, edges 2000, 1990, ... so hiHF 1600 is bin 40, forest says 30
+  const char *table = "test_jethealth_table.txt";
+  {
+    FILE *ft = std::fopen(table, "w");
+    std::fprintf(ft, "# toy\n");
+    for (int i = 0; i < 200; i++) {
+      std::fprintf(ft, "%d\n", 2000 - 10 * i);
+    }
+    std::fclose(ft);
+  }
+  runJetHealth(input, output, 2024, "akCs4PFJetAnalyzer/t", -1,
+               "pprimaryVertexFilter,pclusterCompatibilityFilter,"
+               "pphfCoincFilter2Th4",
+               "refparton_flavorForB", table);
+  TFile fc(output, "read");
+  TH1D *hc = (TH1D *)fc.Get("hhiBin_diff");
+  assert(hc->GetBinContent(hc->FindBin(10.0)) == 2.0);
+  THnSparse *kc = (THnSparse *)fc.Get("hs_kin");
+  TH1D *kh = kc->Projection(3);
+  assert(kh->GetBinContent(kh->FindBin(40.0)) == 4.0);
+  fc.Close();
+  std::remove(table);
+
   std::remove(input);
   std::remove(output);
   return 0;

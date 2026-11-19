@@ -7,6 +7,7 @@
 //   # -jets akCs4PFJetAnalyzer/t  -maxevents n
 //   # -filters pprimaryVertexFilter,pclusterCompatibilityFilter,pphfCoincFilter2Th4
 //   # -flavor refparton_flavorForB
+//   # -centtable auto|forest|table.txt
 //
 // Interpreted:
 //
@@ -50,7 +51,8 @@ int main(int argc, char *argv[]) {
       "Usage: runJetHealth -input <forest.root|list.txt> -output out.root "
       "-year <2023|2024>\n"
       "  [-jets akCs4PFJetAnalyzer/t] [-maxevents n]\n"
-      "  [-filters a,b,c] [-flavor refparton_flavorForB]\n";
+      "  [-filters a,b,c] [-flavor refparton_flavorForB]\n"
+      "  [-centtable auto|forest|table.txt]\n";
 
   std::string input = getFlag(argc, argv, "-input");
   std::string output = getFlag(argc, argv, "-output");
@@ -61,6 +63,7 @@ int main(int argc, char *argv[]) {
       argc, argv, "-filters",
       "pprimaryVertexFilter,pclusterCompatibilityFilter,pphfCoincFilter2Th4");
   std::string flavor = getFlag(argc, argv, "-flavor", "refparton_flavorForB");
+  std::string centTable = getFlag(argc, argv, "-centtable", "auto");
 
   if (input.empty() || output.empty() || year.empty()) {
     std::cerr << kUsage;
@@ -69,7 +72,7 @@ int main(int argc, char *argv[]) {
 
   try {
     runJetHealth(input, output, std::stoi(year), jets, (Long64_t)maxEvents,
-                 filters, flavor);
+                 filters, flavor, centTable);
   } catch (const std::exception &e) {
     std::cerr << e.what() << "\n";
     return 1;

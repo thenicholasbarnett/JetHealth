@@ -49,6 +49,9 @@ struct BinningStruct {
   // event hists
   Axis vz = {"vz", "v_{z} (cm)", Uniform(60, -30, 30)};
   Axis nref = {"nref", "nref", Uniform(100, 0, 100)};
+  Axis hiBinDiff = {"hiBinDiff", "hiBin - forest hiBin",
+                    Uniform(41, -20.5, 20.5)};
+  Axis hiHF = {"hiHF", "HF tower E_{T} sum (GeV)", Uniform(300, 0, 6000)};
   Axis pthat = {"pthat", "#hat{p}_{T} (GeV)", Uniform(200, 0, 1000)};
 };
 

@@ -29,6 +29,8 @@ bool HasLeaf(TChain *t, const TString &name);
 struct EventInfo {
   TTreeReaderValue<Float_t> vz;
   TTreeReaderValue<Int_t> hiBin;
+  // HF tower Et sum, what hiBin is made from
+  TTreeReaderValue<Float_t> hiHF;
   // MC
   std::optional<TTreeReaderValue<Float_t>> weight;
   std::optional<TTreeReaderValue<Float_t>> pthat;

@@ -52,7 +52,11 @@ struct JetHealthHists {
   TH1D *vz = nullptr;
   TH1D *filters = nullptr;
   TH1D *jets = nullptr;
+  // centrality bin used, the forest's own, used - forest
   TH1D *hiBin = nullptr;
+  TH1D *hiBinForest = nullptr;
+  TH1D *hiBinDiff = nullptr;
+  TH1D *hiHF = nullptr;
   TH1D *nref = nullptr;
   TH1D *pthat = nullptr;
 

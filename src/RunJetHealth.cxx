@@ -8,6 +8,7 @@
 #include "TSystem.h"
 
 #include "Binning.h"
+#include "Centrality.h"
 #include "ForestTrees.h"
 #include "JetHealthHists.h"
 #include "JetSelector.h"
@@ -68,10 +69,18 @@ TString VetoMapFile(Int_t year) {
       Form("ERROR: no veto map for year %d, expected 2023 or 2024", year));
 }
 
+// prompt GlobalTag's HFtowers table per year
+TString DefaultCentTable(Int_t year) {
+  const char *gt = year == 2023 ? "132X_mcRun3_2023_realistic_HI_v10"
+                                : "141X_mcRun3_2024_realistic_HI_v11";
+  return Form("%s/data/centrality/%s.txt", JETHEALTH_DIR, gt);
+}
+
 } // namespace
 
 void runJetHealth(TString input, TString output, Int_t year, TString jetTree,
-                  Long64_t maxEvents, TString filters, TString flavorBranch) {
+                  Long64_t maxEvents, TString filters, TString flavorBranch,
+                  TString centTable) {
   const std::vector<TString> files = ReadInputFiles(input);
   const std::vector<TString> filterNames = SplitComma(filters);
 
@@ -96,6 +105,20 @@ void runJetHealth(TString input, TString output, Int_t year, TString jetTree,
   JetSelector js(JetSelector::System::Ion, (jsonDir + "jetid.json").Data(),
                  (jsonDir + VetoMapFile(year)).Data());
 
+  // centrality: "forest" = forest hiBin, "auto" = year default if present
+  if (centTable == "auto") {
+    centTable = DefaultCentTable(year);
+    if (gSystem->AccessPathName(centTable)) {
+      std::cout << "runJetHealth: WARNING no " << centTable
+                << ", using the forest hiBin\n";
+      centTable = "forest";
+    }
+  }
+  std::unique_ptr<CentralityTable> cent;
+  if (centTable != "forest") {
+    cent = std::make_unique<CentralityTable>(centTable);
+  }
+
   BinningStruct bins;
   JetHealthHists hists(bins, filterNames, isMC);
 
@@ -111,7 +134,9 @@ void runJetHealth(TString input, TString output, Int_t year, TString jetTree,
   const TString gt = ReadGlobalTag(files);
   std::cout << "runJetHealth: " << files.size() << " file(s), " << nLoop
             << " events, " << (isMC ? "MC" : "data") << ", " << jetTree
-            << ", GT " << gt << ", veto map " << js.VetoMapTag() << "\n";
+            << ", GT " << gt << ", veto map " << js.VetoMapTag()
+            << ", centrality " << (cent ? centTable : TString("forest hiBin"))
+            << "\n";
 
   Long64_t nPass = 0;
   for (Long64_t i = 0; i < nLoop; i++) {
@@ -157,9 +182,13 @@ void runJetHealth(TString input, TString output, Int_t year, TString jetTree,
     hists.filters->Fill(fltr.flags.size() + 1, w);
     nPass++;
 
-    const Int_t hiBin = *evt.hiBin;
+    const Int_t forestHiBin = *evt.hiBin;
+    const Int_t hiBin = cent ? cent->Bin(*evt.hiHF) : forestHiBin;
     hists.vz->Fill(vz, w);
     hists.hiBin->Fill(hiBin, w);
+    hists.hiBinForest->Fill(forestHiBin, w);
+    hists.hiBinDiff->Fill(hiBin - forestHiBin, w);
+    hists.hiHF->Fill(*evt.hiHF, w);
     if (isMC) {
       hists.pthat->Fill(**evt.pthat, w);
     }
@@ -202,6 +231,7 @@ void runJetHealth(TString input, TString output, Int_t year, TString jetTree,
   TNamed("GlobalTag", gt.Data()).Write();
   TNamed("jetTree", jetTree.Data()).Write();
   TNamed("filters", filters.Data()).Write();
+  TNamed("centrality", cent ? centTable.Data() : "forest hiBin").Write();
   TNamed("vetoMap", (js.VetoMapTag() + " " + js.VetoMapType()).c_str()).Write();
   if (isMC) {
     TNamed("flavorBranch", flavorBranch.Data()).Write();

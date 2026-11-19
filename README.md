@@ -64,6 +64,7 @@ root -l -b -q 'macros/runJetHealth.C("forest.root", "out.root", 2024)'
 | `-maxevents` | `-1` | |
 | `-filters` | `pprimaryVertexFilter,pclusterCompatibilityFilter,pphfCoincFilter2Th4` | skim branches, ANDed |
 | `-flavor` | `refparton_flavorForB` | MC flavor branch |
+| `-centtable` | `auto` | `auto`, `forest` or a table file, see Centrality |
 
 MC is detected from `refpt` in the jet tree. MC fills are weighted by
 `weight`.
@@ -141,6 +142,30 @@ are in `GenPtEdges()` in the macro. Low pT^gen is biased by the forest's raw
 pT > 15 cut (the low tail of the response is missing), more so in central
 events.
 
+## Centrality
+
+The forest's `hiBin` comes from `hiHF` (HF tower E_T sum) through the
+HFtowers centrality table of the GlobalTag the forest was made with, so
+forests from different GTs bin the same `hiHF` differently (the rereco
+forests use the 2025 table). `runJetHealth` can redo the lookup from `hiHF`
+with one table, same as CMSSW's `CentralityBinProducer`:
+
+- `-centtable auto` (default): `data/centrality/<prompt GT of -year>.txt`
+  if it's there, else the forest's `hiBin` (with a warning)
+- `-centtable forest`: the forest's `hiBin`
+- `-centtable table.txt`: that table
+
+Tables are 200 `bin_edge`s, most central first. Get them on lxplus (cmsenv)
+from the conditions DB:
+
+```sh
+bash data/centrality/get_table.sh 132X_mcRun3_2023_realistic_HI_v10
+bash data/centrality/get_table.sh 141X_mcRun3_2024_realistic_HI_v11
+```
+
+`hhiBin_diff` (used - forest `hiBin`) checks it: all at 0 for a prompt
+forest with its own GT's table. `info/centrality` says what was used.
+
 ## Output
 
 | Object | Axes |
@@ -150,8 +175,9 @@ events.
 | `hs_response` (MC) | rawpt, refpt (pT^gen), eta, hiBin, rawpt/refpt, flavor (none d u s c b g) |
 
 Plus `hvz_all`, `hvz`, `hfilters` (each filter, all, event veto), `hjets`
-(all, outside veto map), `hhiBin`, `hnref`, `hpthat` (MC), and `info/` with
-the GlobalTag, jet tree, filters, veto map and flavor branch used.
+(all, outside veto map), `hhiBin` (used), `hhiBin_forest`, `hhiBin_diff`,
+`hhiHF`, `hnref`, `hpthat` (MC), and `info/` with the GlobalTag, jet tree,
+filters, centrality, veto map and flavor branch used.
 
 The PF sparse gets one entry per PF type per jet, so it keeps each
 fraction's distribution vs (pT, eta, hiBin) but not the correlations between
@@ -163,6 +189,7 @@ fractions. Binning is in `include/Binning.h`.
 include/    ForestTrees.h (TTreeReader structs), Binning.h, JetHealthHists.h, RunJetHealth.h,
             JetSelector.h (HIN-Jets)
 data/json/  jetid.json + 2023/2024 veto maps (HIN-Jets)
+data/centrality/ get_table.sh + HFtowers tables (<GT>.txt)
 src/        implementations, compiled into libjethealth
             plotting/PlotStyle.h (trimmed from L2Res), Colors.h
 macros/     runJetHealth.C, plotPromptVsRereco.C (compiled binaries + interactive macros)

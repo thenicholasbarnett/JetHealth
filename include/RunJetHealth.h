@@ -8,11 +8,14 @@
 // jet tree; MC adds pthat and the response sparse.
 // year: 2023 or 2024, picks the jet veto map
 // filters: comma-separated skimanalysis branches, ANDed
+// centTable: HFtowers table file to recompute the centrality bin from hiHF,
+//   "forest" = the forest's hiBin, "auto" = data/centrality/<prompt GT>.txt
+//   for the year if it's there, else the forest's hiBin
 void runJetHealth(
     TString input, TString output, Int_t year,
     TString jetTree = "akCs4PFJetAnalyzer/t", Long64_t maxEvents = -1,
     TString filters =
         "pprimaryVertexFilter,pclusterCompatibilityFilter,pphfCoincFilter2Th4",
-    TString flavorBranch = "refparton_flavorForB");
+    TString flavorBranch = "refparton_flavorForB", TString centTable = "auto");
 
 #endif

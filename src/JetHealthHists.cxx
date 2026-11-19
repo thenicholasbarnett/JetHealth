@@ -74,6 +74,9 @@ JetHealthHists::JetHealthHists(const BinningStruct &bins,
   vz_all = MakeTH1("hvz_all", bins.vz);
   vz = MakeTH1("hvz", bins.vz);
   hiBin = MakeTH1("hhiBin", bins.hiBin);
+  hiBinForest = MakeTH1("hhiBin_forest", bins.hiBin);
+  hiBinDiff = MakeTH1("hhiBin_diff", bins.hiBinDiff);
+  hiHF = MakeTH1("hhiHF", bins.hiHF);
   nref = MakeTH1("hnref", bins.nref);
   vz_all->SetTitle("all events");
   vz->SetTitle("after vz + filters + event veto");
@@ -117,6 +120,9 @@ JetHealthHists::~JetHealthHists() {
   delete filters;
   delete jets;
   delete hiBin;
+  delete hiBinForest;
+  delete hiBinDiff;
+  delete hiHF;
   delete nref;
   delete pthat;
   delete kin;
@@ -149,7 +155,8 @@ void JetHealthHists::FillResponse(Double_t pt, Double_t genPt, Double_t eta,
 
 void JetHealthHists::Write(TDirectory *dir) const {
   TDirectory::TContext ctx(dir);
-  for (TH1D *h : {vz_all, vz, filters, jets, hiBin, nref, pthat}) {
+  for (TH1D *h : {vz_all, vz, filters, jets, hiBin, hiBinForest, hiBinDiff,
+                  hiHF, nref, pthat}) {
     if (h) {
       h->Write();
     }
