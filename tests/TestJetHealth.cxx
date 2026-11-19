@@ -126,7 +126,11 @@ int main() {
   const char *output = "test_jethealth_output.root";
   MakeToyForest(input);
 
-  runJetHealth(input, output, 2024);
+  // forest hiBin, the toy hiHF isn't from any real table
+  runJetHealth(input, output, 2024, "akCs4PFJetAnalyzer/t", -1,
+               "pprimaryVertexFilter,pclusterCompatibilityFilter,"
+               "pphfCoincFilter2Th4",
+               "refparton_flavorForB", "forest");
 
   TFile fo(output, "read");
   assert(!fo.IsZombie());
@@ -161,7 +165,7 @@ int main() {
   TH1D *fl = resp->Projection(5);
   assert(fl->GetBinContent(fl->GetXaxis()->FindBin(6)) == 2.0);
 
-  // forest hiBin when there's no table
+  // forest hiBin
   TH1D *hd = (TH1D *)fo.Get("hhiBin_diff");
   assert(hd->GetBinContent(hd->FindBin(0.0)) == 2.0);
   fo.Close();
