@@ -63,6 +63,9 @@ void EventInfo::Check(TChain *t, bool isMC) {
   RequireLeaf(t, "vz", "Float_t");
   RequireLeaf(t, "hiBin", "Int_t");
   RequireLeaf(t, "hiHF", "Float_t");
+  RequireLeaf(t, "run", "UInt_t");
+  RequireLeaf(t, "lumi", "UInt_t");
+  RequireLeaf(t, "evt", "ULong64_t");
   if (isMC) {
     RequireLeaf(t, "weight", "Float_t");
     RequireLeaf(t, "pthat", "Float_t");
@@ -70,7 +73,8 @@ void EventInfo::Check(TChain *t, bool isMC) {
 }
 
 EventInfo::EventInfo(TTreeReader &r, bool isMC)
-    : vz(r, "vz"), hiBin(r, "hiBin"), hiHF(r, "hiHF") {
+    : vz(r, "vz"), hiBin(r, "hiBin"), hiHF(r, "hiHF"), run(r, "run"),
+      lumi(r, "lumi"), evt(r, "evt") {
   if (isMC) {
     weight.emplace(r, "weight");
     pthat.emplace(r, "pthat");
@@ -102,6 +106,7 @@ void RecoJets::Check(TChain *t, bool isMC, const TString &flavorBranch) {
   if (isMC) {
     RequireLeaf(t, "refpt", "Float_t");
     RequireLeaf(t, flavorBranch, "Int_t");
+    RequireLeaf(t, "genpt", "Float_t");
   }
 }
 
@@ -113,5 +118,6 @@ RecoJets::RecoJets(TTreeReader &r, bool isMC, const TString &flavorBranch)
   if (isMC) {
     refpt.emplace(r, "refpt");
     flavor.emplace(r, flavorBranch);
+    genpt.emplace(r, "genpt");
   }
 }

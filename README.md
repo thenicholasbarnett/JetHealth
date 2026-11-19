@@ -65,6 +65,8 @@ root -l -b -q 'macros/runJetHealth.C("forest.root", "out.root", 2024)'
 | `-filters` | `pprimaryVertexFilter,pclusterCompatibilityFilter,pphfCoincFilter2Th4` | skim branches, ANDed |
 | `-flavor` | `refparton_flavorForB` | MC flavor branch |
 | `-centtable` | `auto` | `auto`, `forest` or a table file, see Centrality |
+| `-spike` | `1.5` | MC pthat spike cut factor, `0` = off |
+| `-spikeunmatched` | `0` | `1` also drops an unmatched leading jet > factor x pthat |
 
 MC is detected from `refpt` in the jet tree. MC fills are weighted by
 `weight`.
@@ -137,11 +139,42 @@ Two merged MC outputs, rereco / prompt in the ratio panels, per
 | `jes/` | JES = mean of a Gaussian fit to the response core vs pT^gen |
 | `jer/` | JER = sigma / mean of the same fit vs pT^gen |
 
+`-fit dgauss` uses the truncated double Gaussian instead (into `jes_dgauss/`,
+`jer_dgauss/`): two Gaussians over the central 95% of the response, as in
+L2Res `local/checks/PlotFinalResponseFit.C`, mean / sigma of the mixture with
+amplitude x sigma weights. Fits with a component outside the window or wider
+than it are dropped. The mixture errors add the component errors in
+quadrature, ignoring their correlation, so they're overestimated.
+
+```sh
+./build/bin/plotResponseFlavor -input MC_prompt_2023PbPb.root -label 2023PbPb -sample prompt
+```
+
+Quark (d u s c b) vs gluon response, one MC file, into
+`plots/<label>/flavor_<sample>/`: `dist/` (q + g, quark, gluon with the
+double Gaussian on q + g and its components, single Gaussians on q and g, all
+over the trunc95 window), `mean/` and `width/` (component means and sigma /
+mean vs pT^gen, double Gaussian narrow / wide vs quark / gluon), `fraction/`
+(narrow fraction vs quark fraction).
+
 Fit: mean +- 1.5 sigma, 3 iterations from the histogram mean and RMS, 50
 effective entries minimum (same as L2Res `plotResponseStages`). pT^gen bins
 are in `GenPtEdges()` in the macro. Low pT^gen is biased by the forest's raw
 pT > 15 cut (the low tail of the response is missing), more so in central
 events.
+
+## Spike cut (MC)
+
+Low-pthat events carry huge weights, so one odd high-pT jet in one makes a
+spike. Same cut as L2Res `runPopulation` (DiJetJERC's): drop the event if the
+leading gen jet >= 1.5 pthat and the leading jet (raw pT) >= 1.5 x that gen
+jet. L2Res also drops an unmatched leading jet > 1.5 pthat (pileup); in PbPb
+that's mostly underlying-event jets in central low-pthat events (20-40% of
+the weighted sample forests), so it's off unless `-spikeunmatched 1`.
+`hfilters` has a "spike cut" bin. For picking a better PbPb cut: `spikes`
+tree (every jet with raw pT > 2.5 pthat and > 50 GeV, before the cut: event
+ids, pthat, weight, hiBin, jet raw pT / eta / refpt, leading gen and reco pT,
+cut flag) and `hleadOverPthat` (pthat vs leading raw pT / pthat).
 
 ## Centrality
 
@@ -192,8 +225,9 @@ include/    ForestTrees.h (TTreeReader structs), Binning.h, JetHealthHists.h, Ru
 data/json/  jetid.json + 2023/2024 veto maps (HIN-Jets)
 data/centrality/ get_table.sh + HFtowers tables (<GT>.txt)
 src/        implementations, compiled into libjethealth
-            plotting/PlotStyle.h (trimmed from L2Res), Colors.h
-macros/     runJetHealth.C, plotPromptVsRereco.C (compiled binaries + interactive macros)
+            plotting/{PlotStyle,ResponseFits,Regions}.h, Colors.h
+macros/     runJetHealth.C, plotPromptVsRereco.C, plotResponseFlavor.C
+            (compiled binaries + interactive macros)
 condor/     submit.sh + run_job.sh
 lists/      make_lists.sh + the file lists it writes
 data/sample/ local test forests (not committed)

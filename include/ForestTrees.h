@@ -31,6 +31,8 @@ struct EventInfo {
   TTreeReaderValue<Int_t> hiBin;
   // HF tower Et sum, what hiBin is made from
   TTreeReaderValue<Float_t> hiHF;
+  TTreeReaderValue<UInt_t> run, lumi;
+  TTreeReaderValue<ULong64_t> evt;
   // MC
   std::optional<TTreeReaderValue<Float_t>> weight;
   std::optional<TTreeReaderValue<Float_t>> pthat;
@@ -60,6 +62,8 @@ struct RecoJets {
   // MC, indexed like the reco jets, refpt < 0 if unmatched
   std::optional<TTreeReaderArray<Float_t>> refpt;
   std::optional<TTreeReaderArray<Int_t>> flavor;
+  // MC gen jets, own count
+  std::optional<TTreeReaderArray<Float_t>> genpt;
 
   static void Check(TChain *t, bool isMC, const TString &flavorBranch);
   RecoJets(TTreeReader &r, bool isMC, const TString &flavorBranch);

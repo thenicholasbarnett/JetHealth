@@ -11,11 +11,14 @@
 // centTable: HFtowers table file to recompute the centrality bin from hiHF,
 //   "forest" = the forest's hiBin, "auto" = data/centrality/<prompt GT>.txt
 //   for the year if it's there, else the forest's hiBin
+// spikeFactor: MC pthat spike cut factor (DiJetJERC), <= 0 = off;
+//   spikeUnmatched also drops an unmatched leading jet > factor x pthat
 void runJetHealth(
     TString input, TString output, Int_t year,
     TString jetTree = "akCs4PFJetAnalyzer/t", Long64_t maxEvents = -1,
     TString filters =
         "pprimaryVertexFilter,pclusterCompatibilityFilter,pphfCoincFilter2Th4",
-    TString flavorBranch = "refparton_flavorForB", TString centTable = "auto");
+    TString flavorBranch = "refparton_flavorForB", TString centTable = "auto",
+    Double_t spikeFactor = 1.5, bool spikeUnmatched = false);
 
 #endif

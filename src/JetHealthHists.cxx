@@ -81,15 +81,20 @@ JetHealthHists::JetHealthHists(const BinningStruct &bins,
   vz_all->SetTitle("all events");
   vz->SetTitle("after vz + filters + event veto");
 
-  // then all filters, event veto
+  // then all filters, event veto, spike cut (MC)
   const Int_t nf = (Int_t)filterNames.size();
-  filters = new TH1D("hfilters", "events passing;;N", nf + 2, -0.5, nf + 1.5);
+  const Int_t nb = nf + (isMC ? 3 : 2);
+  filters = new TH1D("hfilters", "events passing;;N", nb, -0.5, nb - 0.5);
   filters->SetDirectory(nullptr);
   for (Int_t k = 0; k < nf; k++) {
     filters->GetXaxis()->SetBinLabel(k + 1, filterNames[k]);
   }
   filters->GetXaxis()->SetBinLabel(nf + 1, "all");
   filters->GetXaxis()->SetBinLabel(nf + 2, "event veto");
+  if (isMC) {
+    spikeBin = nf + 2;
+    filters->GetXaxis()->SetBinLabel(nf + 3, "spike cut");
+  }
 
   // jets in |eta| < 5.2, then outside the veto map
   jets = new TH1D("hjets", "jets;;N", 2, -0.5, 1.5);
@@ -107,6 +112,13 @@ JetHealthHists::JetHealthHists(const BinningStruct &bins,
 
   if (isMC) {
     pthat = MakeTH1("hpthat", bins.pthat);
+    leadOverPthat =
+        new TH2D("hleadOverPthat",
+                 ";#hat{p}_{T} (GeV);leading p_{T}^{raw} / #hat{p}_{T}",
+                 (Int_t)bins.pthat.edges.size() - 1, bins.pthat.edges.data(),
+                 100, 0, 10);
+    leadOverPthat->SetDirectory(nullptr);
+    leadOverPthat->Sumw2();
     response = MakeSparse("hs_response", "jet energy response",
                           {bins.rawpt, bins.genpt, bins.eta, bins.hiBin,
                            bins.response, LabelAxis("flavor", kNFlav)});
@@ -123,6 +135,7 @@ JetHealthHists::~JetHealthHists() {
   delete hiBinForest;
   delete hiBinDiff;
   delete hiHF;
+  delete leadOverPthat;
   delete nref;
   delete pthat;
   delete kin;
@@ -160,6 +173,9 @@ void JetHealthHists::Write(TDirectory *dir) const {
     if (h) {
       h->Write();
     }
+  }
+  if (leadOverPthat) {
+    leadOverPthat->Write();
   }
   for (THnSparseD *h : {kin, pfFrac, response}) {
     if (h) {

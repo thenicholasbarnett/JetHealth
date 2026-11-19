@@ -6,6 +6,7 @@
 #include "TObjArray.h"
 #include "TObjString.h"
 #include "TSystem.h"
+#include "TTree.h"
 
 #include "Binning.h"
 #include "Centrality.h"
@@ -80,7 +81,8 @@ TString DefaultCentTable(Int_t year) {
 
 void runJetHealth(TString input, TString output, Int_t year, TString jetTree,
                   Long64_t maxEvents, TString filters, TString flavorBranch,
-                  TString centTable) {
+                  TString centTable, Double_t spikeFactor,
+                  bool spikeUnmatched) {
   const std::vector<TString> files = ReadInputFiles(input);
   const std::vector<TString> filterNames = SplitComma(filters);
 
@@ -117,6 +119,36 @@ void runJetHealth(TString input, TString output, Int_t year, TString jetTree,
   std::unique_ptr<CentralityTable> cent;
   if (centTable != "forest") {
     cent = std::make_unique<CentralityTable>(centTable);
+  }
+
+  // MC jets far above pthat, before the spike cut, to see what the spikes are
+  struct SpikeJet {
+    UInt_t run, lumi;
+    ULong64_t evt;
+    Float_t pthat, weight, rawpt, eta, refpt, gen1, lead1;
+    Int_t hiBin, isLead, cut;
+  } sj;
+  TTree *spikes = nullptr;
+  if (isMC) {
+    spikes =
+        new TTree("spikes", "MC jets with raw pT > 2.5 pthat and > 50 GeV");
+    spikes->SetDirectory(nullptr);
+    spikes->Branch("run", &sj.run, "run/i");
+    spikes->Branch("lumi", &sj.lumi, "lumi/i");
+    spikes->Branch("evt", &sj.evt, "evt/l");
+    for (auto b :
+         {std::make_pair("pthat", &sj.pthat),
+          std::make_pair("weight", &sj.weight),
+          std::make_pair("rawpt", &sj.rawpt), std::make_pair("eta", &sj.eta),
+          std::make_pair("refpt", &sj.refpt), std::make_pair("gen1", &sj.gen1),
+          std::make_pair("lead1", &sj.lead1)}) {
+      spikes->Branch(b.first, b.second, TString(b.first) + "/F");
+    }
+    for (auto b : {std::make_pair("hiBin", &sj.hiBin),
+                   std::make_pair("isLead", &sj.isLead),
+                   std::make_pair("cut", &sj.cut)}) {
+      spikes->Branch(b.first, b.second, TString(b.first) + "/I");
+    }
   }
 
   BinningStruct bins;
@@ -180,10 +212,52 @@ void runJetHealth(TString input, TString output, Int_t year, TString jetTree,
       continue;
     }
     hists.filters->Fill(fltr.flags.size() + 1, w);
-    nPass++;
 
     const Int_t forestHiBin = *evt.hiBin;
     const Int_t hiBin = cent ? cent->Bin(*evt.hiHF) : forestHiBin;
+
+    // MC pthat spikes, L2Res runPopulation's IsSpike: DiJetJERC's cut (leading
+    // gen jet >= f pthat and leading jet >= f leading gen jet), optionally an
+    // unmatched leading jet > f pthat (off: in PbPb that's mostly underlying
+    // event jets in central low-pthat events)
+    if (isMC) {
+      const Float_t ph = **evt.pthat;
+      Int_t lead = -1;
+      for (Int_t j = 0; j < jt.n(); j++) {
+        if (lead < 0 || jt.rawpt[j] > jt.rawpt[lead]) {
+          lead = j;
+        }
+      }
+      Float_t gen1 = 0;
+      for (size_t g = 0; g < jt.genpt->GetSize(); g++) {
+        gen1 = std::max(gen1, (*jt.genpt)[g]);
+      }
+      const Float_t pt1 = lead < 0 ? 0 : jt.rawpt[lead];
+      bool spike = false;
+      if (spikeFactor > 0 && lead >= 0) {
+        spike = !(gen1 < spikeFactor * ph || pt1 < spikeFactor * gen1);
+        if (spikeUnmatched && (*jt.refpt)[lead] < 0 && pt1 > spikeFactor * ph) {
+          spike = true;
+        }
+      }
+      if (ph > 0) {
+        hists.leadOverPthat->Fill(ph, pt1 / ph, w);
+      }
+      for (Int_t j = 0; j < jt.n(); j++) {
+        if (jt.rawpt[j] > 2.5 * ph && jt.rawpt[j] > 50) {
+          sj = {*evt.run,    *evt.lumi, *evt.evt,       ph,   (Float_t)w,
+                jt.rawpt[j], jt.eta[j], (*jt.refpt)[j], gen1, pt1,
+                hiBin,       j == lead, spike};
+          spikes->Fill();
+        }
+      }
+      if (spike) {
+        continue;
+      }
+      hists.filters->Fill(hists.spikeBin, w);
+    }
+    nPass++;
+
     hists.vz->Fill(vz, w);
     hists.hiBin->Fill(hiBin, w);
     hists.hiBinForest->Fill(forestHiBin, w);
@@ -232,6 +306,17 @@ void runJetHealth(TString input, TString output, Int_t year, TString jetTree,
   TNamed("jetTree", jetTree.Data()).Write();
   TNamed("filters", filters.Data()).Write();
   TNamed("centrality", cent ? centTable.Data() : "forest hiBin").Write();
+  if (isMC) {
+    TNamed("spikeCut",
+           spikeFactor > 0
+               ? Form("factor %g%s", spikeFactor,
+                      spikeUnmatched ? " + unmatched leading jet" : "")
+               : "off")
+        .Write();
+    fo.cd();
+    spikes->Write();
+    delete spikes;
+  }
   TNamed("vetoMap", (js.VetoMapTag() + " " + js.VetoMapType()).c_str()).Write();
   if (isMC) {
     TNamed("flavorBranch", flavorBranch.Data()).Write();

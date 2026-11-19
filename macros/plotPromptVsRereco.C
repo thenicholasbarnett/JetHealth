@@ -5,6 +5,7 @@
 // ./build/bin/plotPromptVsRereco -prompt prompt.root -rereco rereco.root
 //   -label 2024PbPb
 //   # -output dir (default plots)
+//   # -fit gauss|dgauss (JES / JER, default gauss)
 //
 // Interpreted:
 //
@@ -15,9 +16,10 @@
 // Per |eta^reco| region and centrality class:
 //   <label>/rawpt/     raw pT per event
 //   <label>/response/  raw pT / pT^gen for a few pT^gen bins, unit area
-//   <label>/jes/       JES vs pT^gen
-//   <label>/jer/       JER vs pT^gen
-// JES = mean, JER = sigma / mean of a Gaussian fit to the response core.
+//   <label>/jes[_dgauss]/  JES vs pT^gen
+//   <label>/jer[_dgauss]/  JER vs pT^gen
+// JES = mean, JER = sigma / mean of a Gaussian fit to the response core
+// (gauss) or of the double Gaussian mixture (dgauss), plotting/ResponseFits.h
 
 #ifdef __CLING__
 // clang-format off
@@ -44,6 +46,8 @@ R__LOAD_LIBRARY(build/lib/libjethealth.so)
 
 #include "JetHealthHists.h"
 #include "plotting/PlotStyle.h"
+#include "plotting/Regions.h"
+#include "plotting/ResponseFits.h"
 
 #include <algorithm>
 #include <iostream>
@@ -51,68 +55,11 @@ R__LOAD_LIBRARY(build/lib/libjethealth.so)
 
 namespace {
 
-struct Region {
-  double lo;
-  double hi;
-  TString key;
-  TString title;
-};
-
-const std::vector<Region> &EtaRegions() {
-  static const std::vector<Region> r = {
-      {0.0, 5.2, "eta0_5p2", "|#eta^{reco}| < 5.2"},
-      {0.0, 1.3, "eta0_1p3", "|#eta^{reco}| < 1.3"},
-      {1.3, 2.5, "eta1p3_2p5", "1.3 < |#eta^{reco}| < 2.5"},
-      {2.5, 3.0, "eta2p5_3", "2.5 < |#eta^{reco}| < 3"},
-      {3.0, 5.2, "eta3_5p2", "3 < |#eta^{reco}| < 5.2"},
-  };
-  return r;
-}
-
-// hiBin
-const std::vector<Region> &CentRegions() {
-  static const std::vector<Region> r = {
-      {0, 200, "cent0_100", "0-100%"},   {0, 20, "cent0_10", "0-10%"},
-      {20, 60, "cent10_30", "10-30%"},   {60, 100, "cent30_50", "30-50%"},
-      {100, 180, "cent50_90", "50-90%"},
-  };
-  return r;
-}
-
-// pT^gen bins for JES / JER, all on the sparse's edges
-const std::vector<double> &GenPtEdges() {
-  static const std::vector<double> e = {30,  40,  50,  60,  80,  100, 120,
-                                        150, 200, 250, 300, 400, 500, 1000};
-  return e;
-}
-
-// pT^gen bins (low edges) shown as response distributions
-const std::vector<double> &DistGenPt() {
-  static const std::vector<double> p = {30, 60, 100, 200};
-  return p;
-}
-
 constexpr int kPrompt = 0;
 constexpr int kRereco = 1;
 const char *const kNames[2] = {"prompt", "rereco"};
 
 Color_t SampleColor(int s) { return s == kPrompt ? kBlack : KlimtRed(); }
-
-bool InRegion(const Region &r, double v) { return v >= r.lo && v < r.hi; }
-
-TH1D *NewH(const TString &name, const TAxis *a) {
-  TH1D *h = a->GetXbins()->GetSize()
-                ? new TH1D(name, "", a->GetNbins(), a->GetXbins()->GetArray())
-                : new TH1D(name, "", a->GetNbins(), a->GetXmin(), a->GetXmax());
-  h->SetDirectory(nullptr);
-  h->Sumw2();
-  return h;
-}
-
-void AddBin(TH1D *h, int b, double w, double e2) {
-  h->SetBinContent(b, h->GetBinContent(b) + w);
-  h->GetSumw2()->AddAt(h->GetSumw2()->At(b) + e2, b);
-}
 
 struct SampleHists {
   double nEvents = 0;
@@ -214,13 +161,6 @@ SampleHists ReadSample(const TString &path, int s) {
   }
   fi->Close();
   return out;
-}
-
-// sample, region, cent lines
-std::vector<TString> InfoLines(const Region &eta, const Region &cent) {
-  return {"PYTHIA8 DiJet + HYDJET", "#hat{p}_{T} > 15 GeV",
-          "akCs4PF, " + eta.title,  "Centrality " + cent.title,
-          "|v_{z}| < 15 cm",        "jetvetomap_all + event veto"};
 }
 
 // prompt and rereco hists on top, rereco / prompt below
@@ -400,7 +340,11 @@ void DrawGraphPair(const TString &name, TGraphErrors *g[2],
 } // namespace
 
 void plotPromptVsRereco(TString prompt, TString rereco, TString label,
-                        TString outDir = "") {
+                        TString outDir = "", TString fit = "gauss") {
+  if (fit != "gauss" && fit != "dgauss") {
+    throw std::invalid_argument("ERROR: -fit is gauss or dgauss");
+  }
+  const TString fitTag = fit == "dgauss" ? "_dgauss" : "";
   SetupPlotStyle();
 
   SampleHists h[2] = {ReadSample(prompt, kPrompt), ReadSample(rereco, kRereco)};
@@ -419,7 +363,8 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
 
   for (size_t c = 0; c < cents.size(); c++) {
     const TString &ck = cents[c].key;
-    for (const char *d : {"rawpt", "response", "jes", "jer"}) {
+    for (TString d : {TString("rawpt"), TString("response"), "jes" + fitTag,
+                      "jer" + fitTag}) {
       gSystem->mkdir(outDir + "/" + d + "/" + ck, true);
     }
 
@@ -481,7 +426,9 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
         jes[s] = new TGraphErrors();
         jer[s] = new TGraphErrors();
         for (int p = 0; p < nGen; p++) {
-          const RespFit f = FitResponseCore(h[s].resp[e][c][p]);
+          const RespFit f = fit == "dgauss"
+                                ? FitResponseDoubleGauss(h[s].resp[e][c][p]).mix
+                                : FitResponseCore(h[s].resp[e][c][p]);
           if (!f.ok) {
             continue;
           }
@@ -494,16 +441,20 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
         }
       }
       const TString tag = Form("%s_%s_%s", label.Data(), ek.Data(), ck.Data());
-      DrawGraphPair(
-          "jes_" + tag, jes, "p_{T}^{gen} [GeV]",
-          "JES = #LTp_{T}^{raw} / p_{T}^{gen}#GT", info, right,
-          Form("%s/jes/%s/jes_%s.png", outDir.Data(), ck.Data(), tag.Data()),
-          gEdges.front(), gEdges.back(), true);
-      DrawGraphPair(
-          "jer_" + tag, jer, "p_{T}^{gen} [GeV]",
-          "JER = #sigma / #LTp_{T}^{raw} / p_{T}^{gen}#GT", info, right,
-          Form("%s/jer/%s/jer_%s.png", outDir.Data(), ck.Data(), tag.Data()),
-          gEdges.front(), gEdges.back(), false);
+      std::vector<TString> fitInfo = info;
+      fitInfo.push_back(fit == "dgauss" ? "double Gaussian fit"
+                                        : "Gaussian core fit");
+      DrawGraphPair("jes_" + tag, jes, "p_{T}^{gen} [GeV]",
+                    "JES = #LTp_{T}^{raw} / p_{T}^{gen}#GT", fitInfo, right,
+                    Form("%s/jes%s/%s/jes%s_%s.png", outDir.Data(),
+                         fitTag.Data(), ck.Data(), fitTag.Data(), tag.Data()),
+                    gEdges.front(), gEdges.back(), true);
+      DrawGraphPair("jer_" + tag, jer, "p_{T}^{gen} [GeV]",
+                    "JER = #sigma / #LTp_{T}^{raw} / p_{T}^{gen}#GT", fitInfo,
+                    right,
+                    Form("%s/jer%s/%s/jer%s_%s.png", outDir.Data(),
+                         fitTag.Data(), ck.Data(), fitTag.Data(), tag.Data()),
+                    gEdges.front(), gEdges.back(), false);
     }
   }
   std::cout << "Plots in " << outDir << "\n";
@@ -528,18 +479,19 @@ std::string getFlag(int argc, char *argv[], const std::string &flag,
 int main(int argc, char *argv[]) {
   static const char *const kUsage =
       "Usage: plotPromptVsRereco -prompt prompt.root -rereco rereco.root"
-      " -label 2024PbPb [-output dir]\n";
+      " -label 2024PbPb [-output dir] [-fit gauss|dgauss]\n";
 
   std::string prompt = getFlag(argc, argv, "-prompt");
   std::string rereco = getFlag(argc, argv, "-rereco");
   std::string label = getFlag(argc, argv, "-label");
   std::string output = getFlag(argc, argv, "-output");
+  std::string fit = getFlag(argc, argv, "-fit", "gauss");
   if (prompt.empty() || rereco.empty() || label.empty()) {
     std::cerr << kUsage;
     return 1;
   }
   try {
-    plotPromptVsRereco(prompt, rereco, label, output);
+    plotPromptVsRereco(prompt, rereco, label, output, fit);
   } catch (const std::exception &e) {
     std::cerr << e.what() << "\n";
     return 1;

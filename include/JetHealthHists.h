@@ -3,6 +3,7 @@
 
 #include "TDirectory.h"
 #include "TH1D.h"
+#include "TH2D.h"
 #include "THnSparse.h"
 #include "TString.h"
 #include "Rtypes.h"
@@ -59,6 +60,8 @@ struct JetHealthHists {
   TH1D *hiHF = nullptr;
   TH1D *nref = nullptr;
   TH1D *pthat = nullptr;
+  // MC: pthat vs leading raw pT / pthat, before the spike cut
+  TH2D *leadOverPthat = nullptr;
 
   THnSparseD *kin = nullptr;
   THnSparseD *pfFrac = nullptr;
@@ -67,6 +70,8 @@ struct JetHealthHists {
 
   JetHealthHists(const BinningStruct &bins,
                  const std::vector<TString> &filterNames, bool isMC);
+  // hfilters bin of the spike cut (MC)
+  Int_t spikeBin = -1;
   ~JetHealthHists();
 
   void FillKin(Double_t pt, Double_t eta, Double_t phi, Int_t hiBinVal,

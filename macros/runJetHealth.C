@@ -8,6 +8,7 @@
 //   # -filters pprimaryVertexFilter,pclusterCompatibilityFilter,pphfCoincFilter2Th4
 //   # -flavor refparton_flavorForB
 //   # -centtable auto|forest|table.txt
+//   # -spike 1.5 (0 = off)  -spikeunmatched 0|1
 //
 // Interpreted:
 //
@@ -52,7 +53,8 @@ int main(int argc, char *argv[]) {
       "-year <2023|2024>\n"
       "  [-jets akCs4PFJetAnalyzer/t] [-maxevents n]\n"
       "  [-filters a,b,c] [-flavor refparton_flavorForB]\n"
-      "  [-centtable auto|forest|table.txt]\n";
+      "  [-centtable auto|forest|table.txt] [-spike 1.5] [-spikeunmatched "
+      "0|1]\n";
 
   std::string input = getFlag(argc, argv, "-input");
   std::string output = getFlag(argc, argv, "-output");
@@ -64,6 +66,8 @@ int main(int argc, char *argv[]) {
       "pprimaryVertexFilter,pclusterCompatibilityFilter,pphfCoincFilter2Th4");
   std::string flavor = getFlag(argc, argv, "-flavor", "refparton_flavorForB");
   std::string centTable = getFlag(argc, argv, "-centtable", "auto");
+  double spike = std::stod(getFlag(argc, argv, "-spike", "1.5"));
+  bool spikeUnmatched = getFlag(argc, argv, "-spikeunmatched", "0") == "1";
 
   if (input.empty() || output.empty() || year.empty()) {
     std::cerr << kUsage;
@@ -72,7 +76,7 @@ int main(int argc, char *argv[]) {
 
   try {
     runJetHealth(input, output, std::stoi(year), jets, (Long64_t)maxEvents,
-                 filters, flavor, centTable);
+                 filters, flavor, centTable, spike, spikeUnmatched);
   } catch (const std::exception &e) {
     std::cerr << e.what() << "\n";
     return 1;

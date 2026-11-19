@@ -77,6 +77,27 @@ inline TwoPad MakeSquareTwoPad(const TString &name) {
   return cv;
 }
 
+// single square pad, L2Res plotResponseStages margins
+inline TCanvas *MakeSquareCanvas(const TString &name) {
+  TCanvas *c = new TCanvas(name, "", 800, 800);
+  c->SetMargin(0.14, 0.06, 0.12, 0.08);
+  return c;
+}
+
+// single-pad axes
+inline void TuneSingle(TH1 *h, const TString &xTitle, const TString &yTitle) {
+  h->SetTitle("");
+  h->GetXaxis()->SetTitle(xTitle);
+  h->GetYaxis()->SetTitle(yTitle);
+  for (TAxis *a : {h->GetXaxis(), h->GetYaxis()}) {
+    a->CenterTitle();
+    a->SetTitleSize(0.04);
+    a->SetLabelSize(0.035);
+  }
+  h->GetXaxis()->SetTitleOffset(1.3);
+  h->GetYaxis()->SetTitleOffset(1.6);
+}
+
 // main pad axis on a two-pad canvas, x labels hidden
 inline void TuneMain(TH1 *h, const TString &yTitle) {
   const double ts = SquareMainTextScale();
@@ -121,14 +142,15 @@ inline double FrameX(const TPad *p, double f) {
   return l + f * (1.0 - l - r);
 }
 
-inline void DrawHeader(const TPad *p, const TString &right, double size) {
+inline void DrawHeader(const TPad *p, const TString &right, double size,
+                       double y = 0.915) {
   TLatex tx;
   tx.SetNDC();
   tx.SetTextFont(42);
   tx.SetTextSize(size);
-  tx.DrawLatex(FrameX(p, 0.0), 0.915, "#bf{CMS} #it{Internal}");
+  tx.DrawLatex(FrameX(p, 0.0), y, "#bf{CMS} #it{Internal}");
   tx.SetTextAlign(31);
-  tx.DrawLatex(FrameX(p, 1.0), 0.915, right);
+  tx.DrawLatex(FrameX(p, 1.0), y, right);
 }
 
 inline TLegend *InfoLegend(double x0, double y1, double x1, double row,
@@ -143,52 +165,6 @@ inline TLegend *InfoLegend(double x0, double y1, double x1, double row,
     leg->AddEntry((TObject *)nullptr, line, "");
   }
   return leg;
-}
-
-// Gaussian fit to the response core, mean +- 1.5 sigma, iterated from the
-// histogram mean and RMS, needs 50 effective entries (L2Res plotResponseStages)
-constexpr double kRespMinEff = 50.0;
-constexpr double kRespFitSigma = 1.5;
-constexpr int kRespNIter = 3;
-
-struct RespFit {
-  bool ok = false;
-  double mean = 0, meanErr = 0, sigma = 0, sigmaErr = 0;
-
-  double Jer() const { return sigma / mean; }
-  double JerErr() const {
-    return Jer() * std::sqrt(std::pow(sigmaErr / sigma, 2) +
-                             std::pow(meanErr / mean, 2));
-  }
-};
-
-inline RespFit FitResponseCore(TH1D *h) {
-  RespFit r;
-  const double sw = h->GetSumOfWeights();
-  double sw2 = 0;
-  for (int b = 1; b <= h->GetNbinsX(); b++) {
-    sw2 += h->GetSumw2()->At(b);
-  }
-  if (sw <= 0 || sw2 <= 0 || sw * sw / sw2 < kRespMinEff) {
-    return r;
-  }
-  double m = h->GetMean(), s = h->GetRMS();
-  TF1 f("respfit", "gaus", 0, 3);
-  for (int i = 0; i < kRespNIter; i++) {
-    f.SetParameters(h->GetMaximum(), m, s);
-    if (h->Fit(&f, "QNR0", "", m - kRespFitSigma * s, m + kRespFitSigma * s) !=
-        0) {
-      return r;
-    }
-    m = f.GetParameter(1);
-    s = std::fabs(f.GetParameter(2));
-  }
-  r.ok = s > 0 && m > 0;
-  r.mean = m;
-  r.meanErr = f.GetParError(1);
-  r.sigma = s;
-  r.sigmaErr = f.GetParError(2);
-  return r;
 }
 
 #endif

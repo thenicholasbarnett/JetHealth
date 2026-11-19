@@ -32,6 +32,11 @@ void MakeToyForest(const char *path) {
   tEvt.Branch("weight", &weight, "weight/F");
   tEvt.Branch("pthat", &pthat, "pthat/F");
   tEvt.Branch("hiHF", &hiHF, "hiHF/F");
+  UInt_t run = 1, lumi = 1;
+  ULong64_t evtNum = 0;
+  tEvt.Branch("run", &run, "run/i");
+  tEvt.Branch("lumi", &lumi, "lumi/i");
+  tEvt.Branch("evt", &evtNum, "evt/l");
 
   TDirectory *dSkim = f.mkdir("skimanalysis");
   dSkim->cd();
@@ -48,6 +53,8 @@ void MakeToyForest(const char *path) {
   Float_t rawpt[3], eta[3], phi[3], refpt[3];
   Float_t CHF[3], NHF[3], CEF[3], NEF[3], MUF[3];
   Int_t CHM[3], NHM[3], CEM[3], NEM[3], MUM[3], flav[3];
+  Int_t ngen = 1;
+  Float_t genpt[1] = {50.0};
   TTree tJet("t", "");
   tJet.Branch("nref", &nref, "nref/I");
   tJet.Branch("rawpt", rawpt, "rawpt[nref]/F");
@@ -65,6 +72,8 @@ void MakeToyForest(const char *path) {
   tJet.Branch("jtPfNEM", NEM, "jtPfNEM[nref]/I");
   tJet.Branch("jtPfMUM", MUM, "jtPfMUM[nref]/I");
   tJet.Branch("refparton_flavorForB", flav, "refparton_flavorForB[nref]/I");
+  tJet.Branch("ngen", &ngen, "ngen/I");
+  tJet.Branch("genpt", genpt, "genpt[ngen]/F");
 
   const Float_t vzs[4] = {1.0, 20.0, 1.0, 1.0};
   const Int_t pphfs[4] = {1, 1, 0, 1};
@@ -72,6 +81,7 @@ void MakeToyForest(const char *path) {
     vz = vzs[i];
     hiBin = 30;
     hiHF = 1600.0;
+    evtNum = i;
     weight = 2.0;
     pthat = 50.0;
     ppv = 1;
