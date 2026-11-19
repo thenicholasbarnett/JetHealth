@@ -9,6 +9,8 @@
 //   # -flavor refparton_flavorForB
 //   # -centtable auto|forest|table.txt
 //   # -spike 1.5 (0 = off)  -spikeunmatched 0|1
+//   # -unmatchedmax 3 (0 = off)  -mismatchmax 3 (0 = off)
+//   # -unmatchedmax 3 (0 = off)  -mismatchmax 3 (0 = off)
 //
 // Interpreted:
 //
@@ -54,7 +56,8 @@ int main(int argc, char *argv[]) {
       "  [-jets akCs4PFJetAnalyzer/t] [-maxevents n]\n"
       "  [-filters a,b,c] [-flavor refparton_flavorForB]\n"
       "  [-centtable auto|forest|table.txt] [-spike 1.5] [-spikeunmatched "
-      "0|1]\n";
+      "0|1]\n"
+      "  [-unmatchedmax 3] [-mismatchmax 3]\n";
 
   std::string input = getFlag(argc, argv, "-input");
   std::string output = getFlag(argc, argv, "-output");
@@ -68,6 +71,8 @@ int main(int argc, char *argv[]) {
   std::string centTable = getFlag(argc, argv, "-centtable", "auto");
   double spike = std::stod(getFlag(argc, argv, "-spike", "1.5"));
   bool spikeUnmatched = getFlag(argc, argv, "-spikeunmatched", "0") == "1";
+  double unmatchedMax = std::stod(getFlag(argc, argv, "-unmatchedmax", "3"));
+  double mismatchMax = std::stod(getFlag(argc, argv, "-mismatchmax", "3"));
 
   if (input.empty() || output.empty() || year.empty()) {
     std::cerr << kUsage;
@@ -76,7 +81,8 @@ int main(int argc, char *argv[]) {
 
   try {
     runJetHealth(input, output, std::stoi(year), jets, (Long64_t)maxEvents,
-                 filters, flavor, centTable, spike, spikeUnmatched);
+                 filters, flavor, centTable, spike, spikeUnmatched,
+                 unmatchedMax, mismatchMax);
   } catch (const std::exception &e) {
     std::cerr << e.what() << "\n";
     return 1;

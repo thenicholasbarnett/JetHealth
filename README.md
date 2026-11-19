@@ -67,6 +67,8 @@ root -l -b -q 'macros/runJetHealth.C("forest.root", "out.root", 2024)'
 | `-centtable` | `auto` | `auto`, `forest` or a table file, see Centrality |
 | `-spike` | `1.5` | MC pthat spike cut factor, `0` = off |
 | `-spikeunmatched` | `0` | `1` also drops an unmatched leading jet > factor x pthat |
+| `-unmatchedmax` | `3` | MC: drop unmatched jets with raw pT > this x pthat, `0` = off |
+| `-mismatchmax` | `3` | MC: drop matched jets with raw pT > this x refpt, `0` = off |
 
 MC is detected from `refpt` in the jet tree. MC fills are weighted by
 `weight`.
@@ -171,7 +173,17 @@ leading gen jet >= 1.5 pthat and the leading jet (raw pT) >= 1.5 x that gen
 jet. L2Res also drops an unmatched leading jet > 1.5 pthat (pileup); in PbPb
 that's mostly underlying-event jets in central low-pthat events (20-40% of
 the weighted sample forests), so it's off unless `-spikeunmatched 1`.
-`hfilters` has a "spike cut" bin. For picking a better PbPb cut: `spikes`
+`hfilters` has a "spike cut" bin.
+
+That cut barely matters in the embedded PbPb MC. The spikes there are reco
+jets with no gen match (HYDJET's own hard jets, the forest gen jets are
+signal only) in low-pthat events, carrying the signal's large weight: unmatched
+jets above 3 pthat were 25-64% of the weighted |eta| < 2.5 spectrum above
+60 GeV (2024 prompt), and one pthat 21 event with a 250 GeV unmatched jet was
+~90% of the 240-260 GeV barrel bin. So jets (not events) are dropped when
+unmatched with raw pT > 3 pthat (`-unmatchedmax`), or matched with raw pT >
+3 refpt (`-mismatchmax`, a background jet on a small signal jet). `hjets` has
+a third bin for these, `info/jetCuts` records them. For picking a better PbPb cut: `spikes`
 tree (every jet with raw pT > 2.5 pthat and > 50 GeV, before the cut: event
 ids, pthat, weight, hiBin, jet raw pT / eta / refpt, leading gen and reco pT,
 cut flag) and `hleadOverPthat` (pthat vs leading raw pT / pthat).

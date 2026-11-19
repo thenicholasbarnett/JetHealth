@@ -97,10 +97,13 @@ JetHealthHists::JetHealthHists(const BinningStruct &bins,
   }
 
   // jets in |eta| < 5.2, then outside the veto map
-  jets = new TH1D("hjets", "jets;;N", 2, -0.5, 1.5);
+  jets = new TH1D("hjets", "jets;;N", isMC ? 3 : 2, -0.5, isMC ? 2.5 : 1.5);
   jets->SetDirectory(nullptr);
   jets->GetXaxis()->SetBinLabel(1, "all");
   jets->GetXaxis()->SetBinLabel(2, "veto map");
+  if (isMC) {
+    jets->GetXaxis()->SetBinLabel(3, "pthat / ref cuts");
+  }
 
   kin = MakeSparse("hs_kin", "jet kinematics",
                    {bins.rawpt, bins.eta, bins.phi, bins.hiBin});

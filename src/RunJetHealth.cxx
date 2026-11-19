@@ -81,8 +81,8 @@ TString DefaultCentTable(Int_t year) {
 
 void runJetHealth(TString input, TString output, Int_t year, TString jetTree,
                   Long64_t maxEvents, TString filters, TString flavorBranch,
-                  TString centTable, Double_t spikeFactor,
-                  bool spikeUnmatched) {
+                  TString centTable, Double_t spikeFactor, bool spikeUnmatched,
+                  Double_t unmatchedMax, Double_t mismatchMax) {
   const std::vector<TString> files = ReadInputFiles(input);
   const std::vector<TString> filterNames = SplitComma(filters);
 
@@ -280,6 +280,20 @@ void runJetHealth(TString input, TString output, Int_t year, TString jetTree,
         continue;
       }
       hists.jets->Fill(1., w);
+
+      // MC: unmatched jets far above pthat (embedded background jets with the
+      // signal's weight) and matched jets far above their gen jet (background
+      // jet on a small signal jet)
+      if (isMC) {
+        const Float_t ref = (*jt.refpt)[j];
+        if (unmatchedMax > 0 && ref < 0 && pt > unmatchedMax * **evt.pthat) {
+          continue;
+        }
+        if (mismatchMax > 0 && ref > 0 && pt > mismatchMax * ref) {
+          continue;
+        }
+        hists.jets->Fill(2., w);
+      }
       hists.FillKin(pt, eta, jt.phi[j], hiBin, w);
       hists.FillPF(pt, eta, hiBin,
                    {jt.CHF[j], jt.NHF[j], jt.CEF[j], jt.NEF[j], jt.MUF[j]}, w);
@@ -312,6 +326,11 @@ void runJetHealth(TString input, TString output, Int_t year, TString jetTree,
                ? Form("factor %g%s", spikeFactor,
                       spikeUnmatched ? " + unmatched leading jet" : "")
                : "off")
+        .Write();
+    TNamed("jetCuts",
+           Form("drop unmatched jets with raw pT > %g pthat (0 = off), "
+                "matched jets with raw pT > %g refpt (0 = off)",
+                unmatchedMax, mismatchMax))
         .Write();
     fo.cd();
     spikes->Write();

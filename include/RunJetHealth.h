@@ -13,12 +13,15 @@
 //   for the year if it's there, else the forest's hiBin
 // spikeFactor: MC pthat spike cut factor (DiJetJERC), <= 0 = off;
 //   spikeUnmatched also drops an unmatched leading jet > factor x pthat
+// unmatchedMax: MC, drop unmatched jets with raw pT > this x pthat, <= 0 off
+// mismatchMax: MC, drop matched jets with raw pT > this x refpt, <= 0 off
 void runJetHealth(
     TString input, TString output, Int_t year,
     TString jetTree = "akCs4PFJetAnalyzer/t", Long64_t maxEvents = -1,
     TString filters =
         "pprimaryVertexFilter,pclusterCompatibilityFilter,pphfCoincFilter2Th4",
     TString flavorBranch = "refparton_flavorForB", TString centTable = "auto",
-    Double_t spikeFactor = 1.5, bool spikeUnmatched = false);
+    Double_t spikeFactor = 1.5, bool spikeUnmatched = false,
+    Double_t unmatchedMax = 3.0, Double_t mismatchMax = 3.0);
 
 #endif

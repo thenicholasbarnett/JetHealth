@@ -201,6 +201,18 @@ int main() {
   TH1D *kh = kc->Projection(3);
   assert(kh->GetBinContent(kh->FindBin(40.0)) == 4.0);
   fc.Close();
+  // unmatched jet (30 GeV, pthat 50) dropped at 0.5 x pthat
+  runJetHealth(input, output, 2024, "akCs4PFJetAnalyzer/t", -1,
+               "pprimaryVertexFilter,pclusterCompatibilityFilter,"
+               "pphfCoincFilter2Th4",
+               "refparton_flavorForB", "forest", 1.5, false, 0.5, 3.0);
+  {
+    TFile fu(output, "read");
+    THnSparse *ku = (THnSparse *)fu.Get("hs_kin");
+    assert(ku->GetEntries() == 1);
+    TH1D *hju = (TH1D *)fu.Get("hjets");
+    assert(hju->GetBinContent(3) == 2.0);
+  }
   std::remove(table);
 
   std::remove(input);
