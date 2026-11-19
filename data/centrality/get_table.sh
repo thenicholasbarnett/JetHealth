@@ -40,7 +40,7 @@ conddb dump "${HASH}" > "${XML}"
     echo "# ${GT}"
     echo "# HeavyIonRcd HFtowers ${TAG}"
     echo "# payload ${HASH}"
-    grep -oE '<bin_edge>[^<]+</bin_edge>' "${XML}" | sed -E 's|</?bin_edge>||g'
+    grep -oE '<bin[-_]edge>[^<]+</bin[-_]edge>' "${XML}" | sed -E 's|</?bin[-_]edge>||g'
 } > "${OUT}"
 
 N=$(grep -vc '^#' "${OUT}")
