@@ -20,7 +20,7 @@
 //   <label>/jer[_dgauss]/  JER vs pT^gen
 //   <label>/pf_mean/   mean PF fraction (per type) vs raw pT
 //   <label>/pf_dist/   PF fraction distributions, unit area, two raw pT ranges
-// each also as a 2 x 3 centrality grid in <quantity>/grid/
+// each also as a 2 row x 3 column centrality grid in <quantity>/grid/
 // JES = mean, JER = sigma / mean of a Gaussian fit to the response core
 // (gauss) or of the double Gaussian mixture (dgauss), plotting/ResponseFits.h
 
@@ -442,8 +442,8 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
   const int nGen = (int)gEdges.size() - 1;
   const std::vector<double> &pfEdges = PFPtEdges();
   const int nPF = (int)pfEdges.size() - 1;
-  // 2 x 3: inclusive, 0-10 / 10-30, 30-50 / 50-70, 70-90
-  const int nCol = 2, nRow = 3;
+  // 2 rows x 3 columns: inclusive, 0-10, 10-30 / 30-50, 50-70, 70-90
+  const int nCol = 3, nRow = 2;
 
   const std::vector<TString> dirs = {"rawpt",        "response", "jes" + fitTag,
                                      "jer" + fitTag, "pf_mean",  "pf_dist"};
