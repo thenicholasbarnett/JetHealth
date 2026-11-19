@@ -112,11 +112,12 @@ JETHEALTH_ARGS="-jets akCs4FlowPFJetAnalyzer/t" bash condor/submit.sh ...
 
 Jobs read the binary, the chunk lists and `data/json` from the repo on AFS,
 so keep the clone on AFS and don't rebuild while jobs run. Merge with
-`batch_hadd.sh` from [cms-condor-wrapper](https://github.com/thenicholasbarnett/cms-condor-wrapper)
-(batches of 100, 8 in parallel, zombie check):
+`condor/batch_hadd.sh` (+ `draw_bar.sh`, copied from
+[cms-condor-wrapper](https://github.com/thenicholasbarnett/cms-condor-wrapper) @ 041c409;
+batches of 100, 8 in parallel, zombie check):
 
 ```sh
-bash batch_hadd.sh MC_prompt_2024PbPb.root "/eos/.../MC_prompt_2024PbPb/<timestamp>/output_*.root" 100 8 -z
+bash condor/batch_hadd.sh MC_prompt_2024PbPb.root "/eos/.../MC_prompt_2024PbPb/<timestamp>/output_*.root" 100 8 -z
 ```
 
 ## Plotting
