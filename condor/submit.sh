@@ -6,7 +6,7 @@
 #   LIST    file list (lists/make_lists.sh xrootd)
 #   YEAR    2023 or 2024 (veto map)
 #   OUTDIR  outputs go to OUTDIR/<list name>/<timestamp>/output_N.root
-#   NFILES  forests per job, default 20
+#   NFILES  forests per job, default 1
 #   -n      write the submission without submitting
 #
 # jet tree / filters / flavor: set JETHEALTH_ARGS, e.g.
@@ -22,12 +22,12 @@ fi
 LIST="$(realpath "$1")"
 YEAR="$2"
 OUTDIR="$3"
-NFILES="${4:-20}"
+NFILES="${4:-1}"
 NOSUBMIT=false
 if [[ "${!#}" == "-n" ]]; then
     NOSUBMIT=true
     if [[ "${4:-}" == "-n" ]]; then
-        NFILES=20
+        NFILES=1
     fi
 fi
 
@@ -52,7 +52,7 @@ mkdir -p "${OUT}"
 cp "${LIST}" "${WORK}/"
 
 # one chunk list per job
-grep -v '^\s*$' "${LIST}" | grep -v '^#' | split -l "${NFILES}" -d -a 4 - "${WORK}/lists/chunk_"
+grep -v '^\s*$' "${LIST}" | grep -v '^#' | split -l "${NFILES}" -d -a 5 - "${WORK}/lists/chunk_"
 : > "${WORK}/jobs.txt"
 N=0
 for chunk in "${WORK}"/lists/chunk_*; do
@@ -68,7 +68,7 @@ environment           = "JETHEALTH_ARGS='${JETHEALTH_ARGS:-}'"
 output                = ${WORK}/logs/job_\$(ProcId).out
 error                 = ${WORK}/logs/job_\$(ProcId).err
 log                   = ${WORK}/logs/jobs.log
-+JobFlavour           = "longlunch"
++JobFlavour           = "microcentury"
 JobBatchName          = "JetHealth_${NAME}"
 request_cpus          = 1
 should_transfer_files = YES

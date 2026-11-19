@@ -97,8 +97,8 @@ bash condor/submit.sh lists/MC_prompt_2024PbPb.txt 2024 /eos/cms/store/group/phy
 ```
 
 `submit.sh LIST YEAR OUTDIR [NFILES] [-n]` splits the list into `NFILES`
-forests per job (default 20, so ~8000 files is ~400 jobs), one condor
-cluster per list. Each job runs `build/bin/runJetHealth` under the CMSSW
+forests per job (default 1, `microcentury` flavour), one condor cluster per
+list. Each job runs `build/bin/runJetHealth` under the CMSSW
 area that was `cmsenv`'d at submit time and `xrdcp`s
 `output_N.root` to `OUTDIR/<list name>/<timestamp>/`. The submission (chunk
 lists, `submit.condor`, logs) is in `condor/submissions/<list
@@ -111,9 +111,11 @@ JETHEALTH_ARGS="-jets akCs4FlowPFJetAnalyzer/t" bash condor/submit.sh ...
 
 Jobs read the binary, the chunk lists and `data/json` from the repo on AFS,
 so keep the clone on AFS and don't rebuild while jobs run. Merge with
+`batch_hadd.sh` from [cms-condor-wrapper](https://github.com/thenicholasbarnett/cms-condor-wrapper)
+(batches of 100, 8 in parallel, zombie check):
 
 ```sh
-hadd -j 8 MC_prompt_2024PbPb.root /eos/.../MC_prompt_2024PbPb/<timestamp>/output_*.root
+bash batch_hadd.sh MC_prompt_2024PbPb.root "/eos/.../MC_prompt_2024PbPb/<timestamp>/output_*.root" 100 8 -z
 ```
 
 ## Plotting
