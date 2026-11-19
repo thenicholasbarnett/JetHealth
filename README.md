@@ -98,7 +98,7 @@ bash condor/submit.sh lists/MC_prompt_2024PbPb.txt 2024 /eos/cms/store/group/phy
 ```
 
 `submit.sh LIST YEAR OUTDIR [NFILES] [-n]` splits the list into `NFILES`
-forests per job (default 1, `microcentury` flavour), one condor cluster per
+forests per job (default 2, `microcentury` flavour), one condor cluster per
 list. Each job runs `build/bin/runJetHealth` under the CMSSW
 area that was `cmsenv`'d at submit time and `xrdcp`s
 `output_N.root` to `OUTDIR/<list name>/<timestamp>/`. The submission (chunk

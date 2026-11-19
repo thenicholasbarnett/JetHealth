@@ -6,7 +6,7 @@
 #   LIST    file list (lists/make_lists.sh xrootd)
 #   YEAR    2023 or 2024 (veto map)
 #   OUTDIR  outputs go to OUTDIR/<list name>/<timestamp>/output_N.root
-#   NFILES  forests per job, default 1
+#   NFILES  forests per job, default 2
 #   -n      write the submission without submitting
 #
 # jet tree / filters / flavor: set JETHEALTH_ARGS, e.g.
@@ -22,12 +22,12 @@ fi
 LIST="$(realpath "$1")"
 YEAR="$2"
 OUTDIR="$3"
-NFILES="${4:-1}"
+NFILES="${4:-2}"
 NOSUBMIT=false
 if [[ "${!#}" == "-n" ]]; then
     NOSUBMIT=true
     if [[ "${4:-}" == "-n" ]]; then
-        NFILES=1
+        NFILES=2
     fi
 fi
 

@@ -126,7 +126,7 @@ inline void DrawHeader(const TPad *p, const TString &right, double size) {
   tx.SetNDC();
   tx.SetTextFont(42);
   tx.SetTextSize(size);
-  tx.DrawLatex(FrameX(p, 0.0), 0.915, "#bf{CMS} #it{Simulation Internal}");
+  tx.DrawLatex(FrameX(p, 0.0), 0.915, "#bf{CMS} #it{Internal}");
   tx.SetTextAlign(31);
   tx.DrawLatex(FrameX(p, 1.0), 0.915, right);
 }

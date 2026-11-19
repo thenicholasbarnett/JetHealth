@@ -96,9 +96,7 @@ constexpr int kPrompt = 0;
 constexpr int kRereco = 1;
 const char *const kNames[2] = {"prompt", "rereco"};
 
-Color_t SampleColor(int s) {
-  return s == kPrompt ? HiroshigeNightBlue() : KlimtRed();
-}
+Color_t SampleColor(int s) { return s == kPrompt ? kBlack : KlimtRed(); }
 
 bool InRegion(const Region &r, double v) { return v >= r.lo && v < r.hi; }
 
@@ -220,8 +218,9 @@ SampleHists ReadSample(const TString &path, int s) {
 
 // sample, region, cent lines
 std::vector<TString> InfoLines(const Region &eta, const Region &cent) {
-  return {"PYTHIA8 + HYDJET, #hat{p}_{T} > 15 GeV", "akCs4PF", eta.title,
-          "Centrality " + cent.title};
+  return {"PYTHIA8 DiJet + HYDJET", "#hat{p}_{T} > 15 GeV",
+          "akCs4PF, " + eta.title,  "Centrality " + cent.title,
+          "|v_{z}| < 15 cm",        "jetvetomap_all + event veto"};
 }
 
 // prompt and rereco hists on top, rereco / prompt below
@@ -286,17 +285,19 @@ void DrawHistPair(const TString &name, TH1D *h[2], const TString &xTitle,
     }
   }
   const double pad = 0.1 * (rHi - rLo) + 0.02;
-  StyleH(r, kBlack, 20);
-  TuneRatio(r, xTitle, "rereco/prompt", rLo - pad, rHi + pad);
+  StyleH(r, SampleColor(kRereco), 1);
+  TuneRatio(r, xTitle, "/ prompt", std::max(0.5, rLo - pad),
+            std::min(1.5, rHi + pad));
   r->GetXaxis()->SetRangeUser(xLo, xHi);
   if (logx) {
     r->GetXaxis()->SetMoreLogLabels();
     r->GetXaxis()->SetNoExponent();
   }
-  r->Draw("E X0");
+  r->Draw("hist");
+  DrawErrorBars(r);
   TLine l;
-  l.SetLineStyle(2);
-  l.SetLineColor(kGray + 2);
+  l.SetLineColor(SampleColor(kPrompt));
+  l.SetLineWidth(2);
   l.DrawLine(xLo, 1, xHi, 1);
 
   cv.c->SaveAs(path);
@@ -379,7 +380,7 @@ void DrawGraphPair(const TString &name, TGraphErrors *g[2],
   TH1D *rFrame = new TH1D(name + "_rframe", "", 1, xLo, xHi);
   rFrame->SetDirectory(nullptr);
   const double pad = 0.1 * (rHi - rLo) + 0.01;
-  TuneRatio(rFrame, xTitle, "rereco/prompt", rLo - pad, rHi + pad);
+  TuneRatio(rFrame, xTitle, "/ prompt", rLo - pad, rHi + pad);
   rFrame->GetXaxis()->SetMoreLogLabels();
   rFrame->GetXaxis()->SetNoExponent();
   rFrame->Draw("AXIS");
@@ -407,7 +408,9 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
     outDir = "plots";
   }
   outDir += "/" + label;
-  const TString right = label + " MC (5.36 TeV)";
+  // "2024PbPb" -> "2024 PbPb (5.36 TeV)"
+  const TString right =
+      TString(label).ReplaceAll("PbPb", " PbPb") + " (5.36 TeV)";
 
   const auto &etas = EtaRegions();
   const auto &cents = CentRegions();
@@ -435,8 +438,8 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
         }
       }
       DrawHistPair(Form("rawpt_%s_%s_%s", label.Data(), ek.Data(), ck.Data()),
-                   pt, "raw p_{T} [GeV]",
-                   "1/N_{evt} dN_{jet}/dp_{T} [GeV^{-1}]", false, true, info,
+                   pt, "p_{T}^{raw} [GeV]",
+                   "1/N_{evt} dN/dp_{T}^{raw} [GeV^{-1}]", false, true, info,
                    right,
                    Form("%s/rawpt/%s/rawpt_%s_%s_%s.png", outDir.Data(),
                         ck.Data(), label.Data(), ek.Data(), ck.Data()),
@@ -466,8 +469,8 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
             Form("response_%s_%s_%s_ptgen%.0f_%.0f", label.Data(), ek.Data(),
                  ck.Data(), gEdges[p], gEdges[p + 1]);
         DrawHistPair(
-            nm, r, "raw p_{T} / p_{T}^{gen}", "1/N dN/d(p_{T} / p_{T}^{gen})",
-            false, false, rinfo, right,
+            nm, r, "p_{T}^{raw} / p_{T}^{gen}",
+            "1/N dN/d(p_{T}^{raw} / p_{T}^{gen})", false, false, rinfo, right,
             Form("%s/response/%s/%s.png", outDir.Data(), ck.Data(), nm.Data()),
             0.0, 2.5);
       }
@@ -493,12 +496,12 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
       const TString tag = Form("%s_%s_%s", label.Data(), ek.Data(), ck.Data());
       DrawGraphPair(
           "jes_" + tag, jes, "p_{T}^{gen} [GeV]",
-          "JES = #LTraw p_{T} / p_{T}^{gen}#GT", info, right,
+          "JES = #LTp_{T}^{raw} / p_{T}^{gen}#GT", info, right,
           Form("%s/jes/%s/jes_%s.png", outDir.Data(), ck.Data(), tag.Data()),
           gEdges.front(), gEdges.back(), true);
       DrawGraphPair(
           "jer_" + tag, jer, "p_{T}^{gen} [GeV]",
-          "JER = #sigma / #LTraw p_{T} / p_{T}^{gen}#GT", info, right,
+          "JER = #sigma / #LTp_{T}^{raw} / p_{T}^{gen}#GT", info, right,
           Form("%s/jer/%s/jer_%s.png", outDir.Data(), ck.Data(), tag.Data()),
           gEdges.front(), gEdges.back(), false);
     }
