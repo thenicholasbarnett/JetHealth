@@ -132,7 +132,7 @@ bash condor/batch_hadd.sh MC_prompt_2024PbPb.root "/eos/.../MC_prompt_2024PbPb/<
 
 Two merged MC outputs, rereco / prompt in the ratio panels, per
 |eta^reco| region (< 5.2, < 1.3, 1.3-2.5, 2.5-3, 3-5.2) and centrality class
-(0-100, 0-10, 10-30, 30-50, 50-90%), into `plots/<label>/`:
+(0-100, 0-10, 10-30, 30-50, 50-70, 70-90%), into `plots/<label>/`:
 
 | Dir | |
 | - | - |
@@ -140,6 +140,12 @@ Two merged MC outputs, rereco / prompt in the ratio panels, per
 | `response/` | raw pT / pT^gen, unit area, pT^gen 30-40, 60-80, 100-120, 200-250 |
 | `jes/` | JES = mean of a Gaussian fit to the response core vs pT^gen |
 | `jer/` | JER = sigma / mean of the same fit vs pT^gen |
+| `pf_mean/` | mean PF fraction (CHF NHF CEF NEF MUF) vs raw pT |
+| `pf_dist/` | PF fraction distributions, unit area, raw pT 30-60 and 100-200 |
+
+Every quantity also gets a 2 x 3 centrality grid in `<quantity>/grid/`
+(inclusive | 0-10 / 10-30 | 30-50 / 50-70 | 70-90%), each cell the same
+plot as the single PNG.
 
 `-fit dgauss` uses the truncated double Gaussian instead (into `jes_dgauss/`,
 `jer_dgauss/`): two Gaussians over the central 95% of the response, as in

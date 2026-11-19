@@ -8,6 +8,7 @@
 #include "TH1D.h"
 #include "TString.h"
 
+#include <utility>
 #include <vector>
 
 struct Region {
@@ -33,7 +34,7 @@ inline const std::vector<Region> &CentRegions() {
   static const std::vector<Region> r = {
       {0, 200, "cent0_100", "0-100%"},   {0, 20, "cent0_10", "0-10%"},
       {20, 60, "cent10_30", "10-30%"},   {60, 100, "cent30_50", "30-50%"},
-      {100, 180, "cent50_90", "50-90%"},
+      {100, 140, "cent50_70", "50-70%"}, {140, 180, "cent70_90", "70-90%"},
   };
   return r;
 }
@@ -43,6 +44,20 @@ inline const std::vector<double> &GenPtEdges() {
   static const std::vector<double> e = {30,  40,  50,  60,  80,  100, 120,
                                         150, 200, 250, 300, 400, 500, 1000};
   return e;
+}
+
+// raw pT bins for mean PF fractions, on the sparse's edges
+inline const std::vector<double> &PFPtEdges() {
+  static const std::vector<double> e = {20,  30,  40,  50,  60,  80,
+                                        100, 120, 150, 200, 300, 500};
+  return e;
+}
+
+// raw pT ranges shown as PF fraction distributions
+inline const std::vector<std::pair<double, double>> &PFDistPt() {
+  static const std::vector<std::pair<double, double>> p = {{30, 60},
+                                                           {100, 200}};
+  return p;
 }
 
 // pT^gen bins (low edges) shown as response distributions

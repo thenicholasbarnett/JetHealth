@@ -98,6 +98,46 @@ inline void TuneSingle(TH1 *h, const TString &xTitle, const TString &yTitle) {
   h->GetYaxis()->SetTitleOffset(1.6);
 }
 
+// nCol x nRow grid of MakeSquareTwoPad cells, each the single plot's pixel
+// size, filled left to right then top to bottom
+struct Grid {
+  TCanvas *c = nullptr;
+  std::vector<TwoPad> cells;
+};
+
+inline Grid MakeGrid(const TString &name, int nCol, int nRow) {
+  const double cellH = SquareMainPx() + kSquareGapPx + kSquareRatioPx;
+  const double W = kSquareW * nCol, H = cellH * nRow;
+  Grid g;
+  g.c = new TCanvas(name, "", (int)W, (int)std::lround(H));
+  for (int row = 0; row < nRow; row++) {
+    for (int col = 0; col < nCol; col++) {
+      const double x0 = (double)col / nCol, x1 = (double)(col + 1) / nCol;
+      const double yTop = 1.0 - (double)row / nRow;
+      const double yBot = 1.0 - (double)(row + 1) / nRow;
+      TwoPad cv;
+      cv.c = g.c;
+      g.c->cd();
+      cv.main = new TPad(Form("%s_m%d_%d", name.Data(), row, col), "", x0,
+                         yTop - SquareMainPx() / H, x1, yTop);
+      cv.main->SetBottomMargin(kSquareBottom);
+      cv.main->SetTopMargin(kSquareTop);
+      cv.main->SetLeftMargin(kSquareLeft);
+      cv.main->SetRightMargin(kSquareRight);
+      cv.main->Draw();
+      cv.ratio = new TPad(Form("%s_r%d_%d", name.Data(), row, col), "", x0,
+                          yBot, x1, yBot + kSquareRatioPx / H);
+      cv.ratio->SetTopMargin(0.05);
+      cv.ratio->SetBottomMargin(0.40);
+      cv.ratio->SetLeftMargin(kSquareLeft);
+      cv.ratio->SetRightMargin(kSquareRight);
+      cv.ratio->Draw();
+      g.cells.push_back(cv);
+    }
+  }
+  return g;
+}
+
 // main pad axis on a two-pad canvas, x labels hidden
 inline void TuneMain(TH1 *h, const TString &yTitle) {
   const double ts = SquareMainTextScale();

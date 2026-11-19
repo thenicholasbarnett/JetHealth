@@ -18,6 +18,9 @@
 //   <label>/response/  raw pT / pT^gen for a few pT^gen bins, unit area
 //   <label>/jes[_dgauss]/  JES vs pT^gen
 //   <label>/jer[_dgauss]/  JER vs pT^gen
+//   <label>/pf_mean/   mean PF fraction (per type) vs raw pT
+//   <label>/pf_dist/   PF fraction distributions, unit area, two raw pT ranges
+// each also as a 2 x 3 centrality grid in <quantity>/grid/
 // JES = mean, JER = sigma / mean of a Gaussian fit to the response core
 // (gauss) or of the double Gaussian mixture (dgauss), plotting/ResponseFits.h
 
@@ -38,6 +41,7 @@ R__LOAD_LIBRARY(build/lib/libjethealth.so)
 #include "TFile.h"
 #include "TGraphErrors.h"
 #include "TH1D.h"
+#include "TH2D.h"
 #include "THnSparse.h"
 #include "TLine.h"
 #include "TMath.h"
@@ -68,6 +72,8 @@ struct SampleHists {
   // [eta][cent][pT^gen bin]
   std::vector<std::vector<std::vector<TH1D *>>> resp;
   TAxis *respAxis = nullptr;
+  // [eta][cent][PF type], raw pT vs fraction
+  std::vector<std::vector<std::vector<TH2D *>>> pf;
 };
 
 SampleHists ReadSample(const TString &path, int s) {
@@ -77,10 +83,12 @@ SampleHists ReadSample(const TString &path, int s) {
   }
   THnSparse *kin = (THnSparse *)fi->Get("hs_kin");
   THnSparse *resp = (THnSparse *)fi->Get("hs_response");
+  THnSparse *pfs = (THnSparse *)fi->Get("hs_pfFrac");
   TH1D *hvz = (TH1D *)fi->Get("hvz");
-  if (!kin || !resp || !hvz) {
+  if (!kin || !resp || !pfs || !hvz) {
     throw std::runtime_error(
-        Form("ERROR: %s needs hs_kin, hs_response and hvz (MC)", path.Data()));
+        Form("ERROR: %s needs hs_kin, hs_response, hs_pfFrac and hvz (MC)",
+             path.Data()));
   }
   if (resp->GetNdimensions() != JetHealthHists::kNResp) {
     throw std::runtime_error(
@@ -100,8 +108,20 @@ SampleHists ReadSample(const TString &path, int s) {
   out.rawpt.assign(etas.size(), std::vector<TH1D *>(cents.size()));
   out.resp.assign(etas.size(), std::vector<std::vector<TH1D *>>(
                                    cents.size(), std::vector<TH1D *>(nGen)));
+  out.pf.assign(etas.size(), std::vector<std::vector<TH2D *>>(
+                                 cents.size(), std::vector<TH2D *>(kNPFTypes)));
+  const TAxis *pfPt = pfs->GetAxis(JetHealthHists::kPFPt);
+  const TAxis *pfV = pfs->GetAxis(JetHealthHists::kPFValue);
   for (size_t e = 0; e < etas.size(); e++) {
     for (size_t c = 0; c < cents.size(); c++) {
+      for (int t = 0; t < kNPFTypes; t++) {
+        TH2D *h2 = new TH2D(Form("pf_%d_%zu_%zu_%d", s, e, c, t), "",
+                            pfPt->GetNbins(), pfPt->GetXbins()->GetArray(),
+                            pfV->GetNbins(), pfV->GetXmin(), pfV->GetXmax());
+        h2->SetDirectory(nullptr);
+        h2->Sumw2();
+        out.pf[e][c][t] = h2;
+      }
       out.rawpt[e][c] = NewH(Form("rawpt_%d_%zu_%zu", s, e, c),
                              kin->GetAxis(JetHealthHists::kKinPt));
       for (int p = 0; p < nGen; p++) {
@@ -159,17 +179,49 @@ SampleHists ReadSample(const TString &path, int s) {
       }
     }
   }
+  x.assign(pfs->GetNdimensions(), 0);
+  for (Long64_t i = 0; i < pfs->GetNbins(); i++) {
+    const double w = pfs->GetBinContent(i, x.data());
+    const double e2 = pfs->GetBinError2(i);
+    const double absEta =
+        TMath::Abs(pfs->GetAxis(JetHealthHists::kPFEta)
+                       ->GetBinCenter(x[JetHealthHists::kPFEta]));
+    const double hiBin = pfs->GetAxis(JetHealthHists::kPFHiBin)
+                             ->GetBinCenter(x[JetHealthHists::kPFHiBin]);
+    const int t = x[JetHealthHists::kPFType] - 1;
+    if (t < 0 || t >= kNPFTypes) {
+      continue;
+    }
+    const int bx = x[JetHealthHists::kPFPt], by = x[JetHealthHists::kPFValue];
+    for (size_t e = 0; e < etas.size(); e++) {
+      if (!InRegion(etas[e], absEta)) {
+        continue;
+      }
+      for (size_t c = 0; c < cents.size(); c++) {
+        if (InRegion(cents[c], hiBin)) {
+          TH2D *h2 = out.pf[e][c][t];
+          const int g = h2->GetBin(bx, by);
+          h2->SetBinContent(g, h2->GetBinContent(g) + w);
+          h2->GetSumw2()->AddAt(h2->GetSumw2()->At(g) + e2, g);
+        }
+      }
+    }
+  }
   fi->Close();
   return out;
 }
 
-// prompt and rereco hists on top, rereco / prompt below
-void DrawHistPair(const TString &name, TH1D *h[2], const TString &xTitle,
-                  const TString &yTitle, bool logx, bool logy,
-                  const std::vector<TString> &info, const TString &right,
-                  const TString &path, double xLo, double xHi) {
-  TwoPad cv = MakeSquareTwoPad(name);
+// prompt and rereco hists on top, rereco / prompt below, into cv's pads
+bool DrawHistPanel(TwoPad &cv, const TString &name, TH1D *const hIn[2],
+                   const TString &xTitle, const TString &yTitle, bool logx,
+                   bool logy, const std::vector<TString> &info,
+                   const TString &right, double xLo, double xHi) {
   const double ts = SquareMainTextScale();
+  TH1D *h[2];
+  for (int s = 0; s < 2; s++) {
+    h[s] = (TH1D *)hIn[s]->Clone(name + Form("_h%d", s));
+    h[s]->SetDirectory(nullptr);
+  }
 
   cv.main->cd();
   cv.main->SetLogx(logx);
@@ -187,8 +239,7 @@ void DrawHistPair(const TString &name, TH1D *h[2], const TString &xTitle,
     }
   }
   if (yMax <= 0) {
-    delete cv.c;
-    return;
+    return false;
   }
   TuneMain(h[kPrompt], yTitle);
   if (logy) {
@@ -239,21 +290,22 @@ void DrawHistPair(const TString &name, TH1D *h[2], const TString &xTitle,
   l.SetLineColor(SampleColor(kPrompt));
   l.SetLineWidth(2);
   l.DrawLine(xLo, 1, xHi, 1);
-
-  cv.c->SaveAs(path);
-  delete cv.c;
+  return true;
 }
 
 // prompt and rereco graphs on top, rereco / prompt at matching x below
-void DrawGraphPair(const TString &name, TGraphErrors *g[2],
-                   const TString &xTitle, const TString &yTitle,
-                   const std::vector<TString> &info, const TString &right,
-                   const TString &path, double xLo, double xHi, bool unitLine) {
-  if (g[kPrompt]->GetN() == 0 && g[kRereco]->GetN() == 0) {
-    return;
+bool DrawGraphPanel(TwoPad &cv, const TString &name, TGraphErrors *const gIn[2],
+                    const TString &xTitle, const TString &yTitle,
+                    const std::vector<TString> &info, const TString &right,
+                    double xLo, double xHi, bool unitLine) {
+  if (gIn[kPrompt]->GetN() == 0 && gIn[kRereco]->GetN() == 0) {
+    return false;
   }
-  TwoPad cv = MakeSquareTwoPad(name);
   const double ts = SquareMainTextScale();
+  TGraphErrors *g[2];
+  for (int s = 0; s < 2; s++) {
+    g[s] = (TGraphErrors *)gIn[s]->Clone(name + Form("_g%d", s));
+  }
 
   double lo = 1e9, hi = -1e9;
   for (int s = 0; s < 2; s++) {
@@ -295,7 +347,7 @@ void DrawGraphPair(const TString &name, TGraphErrors *g[2],
   leg->Draw();
   DrawHeader(cv.main, right, 0.045 * ts);
 
-  // ratio where both have a point at the same pT^gen
+  // ratio where both have a point at the same x
   TGraphErrors *r = new TGraphErrors();
   double rLo = 1, rHi = 1;
   for (int i = 0; i < g[kRereco]->GetN(); i++) {
@@ -304,9 +356,14 @@ void DrawGraphPair(const TString &name, TGraphErrors *g[2],
         continue;
       }
       const double a = g[kRereco]->GetY()[i], b = g[kPrompt]->GetY()[k];
+      if (b == 0) {
+        continue;
+      }
       const double v = a / b;
-      const double ev = v * std::sqrt(std::pow(g[kRereco]->GetEY()[i] / a, 2) +
-                                      std::pow(g[kPrompt]->GetEY()[k] / b, 2));
+      const double ev =
+          a == 0 ? 0
+                 : v * std::sqrt(std::pow(g[kRereco]->GetEY()[i] / a, 2) +
+                                 std::pow(g[kPrompt]->GetEY()[k] / b, 2));
       const int n = r->GetN();
       r->SetPoint(n, g[kRereco]->GetX()[i], v);
       r->SetPointError(n, 0, ev);
@@ -320,7 +377,8 @@ void DrawGraphPair(const TString &name, TGraphErrors *g[2],
   TH1D *rFrame = new TH1D(name + "_rframe", "", 1, xLo, xHi);
   rFrame->SetDirectory(nullptr);
   const double pad = 0.1 * (rHi - rLo) + 0.01;
-  TuneRatio(rFrame, xTitle, "/ prompt", rLo - pad, rHi + pad);
+  TuneRatio(rFrame, xTitle, "/ prompt", std::max(0.5, rLo - pad),
+            std::min(1.5, rHi + pad));
   rFrame->GetXaxis()->SetMoreLogLabels();
   rFrame->GetXaxis()->SetNoExponent();
   rFrame->Draw("AXIS");
@@ -332,9 +390,31 @@ void DrawGraphPair(const TString &name, TGraphErrors *g[2],
   r->SetMarkerSize(1.1);
   r->SetLineWidth(2);
   r->Draw("P SAME");
+  return true;
+}
 
-  cv.c->SaveAs(path);
+// one plot as its own PNG and as cell c of a centrality grid
+struct Out {
+  TString dir;  // <outDir>/<quantity>
+  TString stem; // file name without cent key
+  Grid *grid;
+};
+
+template <typename F>
+void DrawBoth(const Out &o, const TString &centKey, size_t c, F draw) {
+  TwoPad cv = MakeSquareTwoPad(o.stem + "_" + centKey);
+  if (draw(cv, o.stem + "_" + centKey)) {
+    cv.c->SaveAs(Form("%s/%s/%s_%s.png", o.dir.Data(), centKey.Data(),
+                      o.stem.Data(), centKey.Data()));
+  }
   delete cv.c;
+  draw(o.grid->cells[c], o.stem + "_" + centKey + "_grid");
+}
+
+void SaveGrid(const Out &o) {
+  o.grid->c->SaveAs(Form("%s/grid/%s_grid.png", o.dir.Data(), o.stem.Data()));
+  delete o.grid->c;
+  delete o.grid;
 }
 
 } // namespace
@@ -360,44 +440,61 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
   const auto &cents = CentRegions();
   const std::vector<double> &gEdges = GenPtEdges();
   const int nGen = (int)gEdges.size() - 1;
+  const std::vector<double> &pfEdges = PFPtEdges();
+  const int nPF = (int)pfEdges.size() - 1;
+  // 2 x 3: inclusive, 0-10 / 10-30, 30-50 / 50-70, 70-90
+  const int nCol = 2, nRow = 3;
 
-  for (size_t c = 0; c < cents.size(); c++) {
-    const TString &ck = cents[c].key;
-    for (TString d : {TString("rawpt"), TString("response"), "jes" + fitTag,
-                      "jer" + fitTag}) {
-      gSystem->mkdir(outDir + "/" + d + "/" + ck, true);
+  const std::vector<TString> dirs = {"rawpt",        "response", "jes" + fitTag,
+                                     "jer" + fitTag, "pf_mean",  "pf_dist"};
+  for (const TString &d : dirs) {
+    gSystem->mkdir(outDir + "/" + d + "/grid", true);
+    for (const auto &c : cents) {
+      gSystem->mkdir(outDir + "/" + d + "/" + c.key, true);
+    }
+  }
+  auto newOut = [&](const TString &d, const TString &stem) {
+    return Out{outDir + "/" + d, stem,
+               new Grid(MakeGrid(stem + "_grid", nCol, nRow))};
+  };
+
+  for (size_t e = 0; e < etas.size(); e++) {
+    const TString &ek = etas[e].key;
+    auto info = [&](size_t c) { return InfoLines(etas[e], cents[c]); };
+
+    // raw pT per event
+    {
+      Out o = newOut("rawpt", Form("rawpt_%s_%s", label.Data(), ek.Data()));
+      for (size_t c = 0; c < cents.size(); c++) {
+        TH1D *pt[2];
+        for (int s = 0; s < 2; s++) {
+          pt[s] = (TH1D *)h[s].rawpt[e][c]->Clone(
+              Form("%s_pt_n", h[s].rawpt[e][c]->GetName()));
+          pt[s]->SetDirectory(nullptr);
+          if (h[s].nEvents > 0) {
+            pt[s]->Scale(1.0 / h[s].nEvents, "width");
+          }
+        }
+        DrawBoth(o, cents[c].key, c, [&](TwoPad &cv, const TString &nm) {
+          return DrawHistPanel(cv, nm, pt, "p_{T}^{raw} [GeV]",
+                               "1/N_{evt} dN/dp_{T}^{raw} [GeV^{-1}]", false,
+                               true, info(c), right, 15.0, 500.0);
+        });
+      }
+      SaveGrid(o);
     }
 
-    for (size_t e = 0; e < etas.size(); e++) {
-      const TString &ek = etas[e].key;
-      const std::vector<TString> info = InfoLines(etas[e], cents[c]);
-
-      // raw pT per event
-      TH1D *pt[2];
-      for (int s = 0; s < 2; s++) {
-        pt[s] = (TH1D *)h[s].rawpt[e][c]->Clone(
-            Form("%s_pt_n", h[s].rawpt[e][c]->GetName()));
-        pt[s]->SetDirectory(nullptr);
-        if (h[s].nEvents > 0) {
-          pt[s]->Scale(1.0 / h[s].nEvents, "width");
-        }
+    // response distributions
+    for (double ptLo : DistGenPt()) {
+      const int p = (int)(std::lower_bound(gEdges.begin(), gEdges.end(), ptLo) -
+                          gEdges.begin());
+      if (p >= nGen) {
+        continue;
       }
-      DrawHistPair(Form("rawpt_%s_%s_%s", label.Data(), ek.Data(), ck.Data()),
-                   pt, "p_{T}^{raw} [GeV]",
-                   "1/N_{evt} dN/dp_{T}^{raw} [GeV^{-1}]", false, true, info,
-                   right,
-                   Form("%s/rawpt/%s/rawpt_%s_%s_%s.png", outDir.Data(),
-                        ck.Data(), label.Data(), ek.Data(), ck.Data()),
-                   15.0, 500.0);
-
-      // response distributions
-      for (double ptLo : DistGenPt()) {
-        const int p =
-            (int)(std::lower_bound(gEdges.begin(), gEdges.end(), ptLo) -
-                  gEdges.begin());
-        if (p >= nGen) {
-          continue;
-        }
+      Out o =
+          newOut("response", Form("response_%s_%s_ptgen%.0f_%.0f", label.Data(),
+                                  ek.Data(), gEdges[p], gEdges[p + 1]));
+      for (size_t c = 0; c < cents.size(); c++) {
         TH1D *r[2];
         for (int s = 0; s < 2; s++) {
           r[s] = (TH1D *)h[s].resp[e][c][p]->Clone(
@@ -407,54 +504,123 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
             r[s]->Scale(1.0 / r[s]->Integral(), "width");
           }
         }
-        std::vector<TString> rinfo = info;
+        std::vector<TString> rinfo = info(c);
         rinfo.push_back(
             Form("%.0f < p_{T}^{gen} < %.0f GeV", gEdges[p], gEdges[p + 1]));
-        const TString nm =
-            Form("response_%s_%s_%s_ptgen%.0f_%.0f", label.Data(), ek.Data(),
-                 ck.Data(), gEdges[p], gEdges[p + 1]);
-        DrawHistPair(
-            nm, r, "p_{T}^{raw} / p_{T}^{gen}",
-            "1/N dN/d(p_{T}^{raw} / p_{T}^{gen})", false, false, rinfo, right,
-            Form("%s/response/%s/%s.png", outDir.Data(), ck.Data(), nm.Data()),
-            0.0, 2.5);
+        DrawBoth(o, cents[c].key, c, [&](TwoPad &cv, const TString &nm) {
+          return DrawHistPanel(cv, nm, r, "p_{T}^{raw} / p_{T}^{gen}",
+                               "1/N dN/d(p_{T}^{raw} / p_{T}^{gen})", false,
+                               false, rinfo, right, 0.0, 2.5);
+        });
       }
+      SaveGrid(o);
+    }
 
-      // JES / JER vs pT^gen
-      TGraphErrors *jes[2], *jer[2];
-      for (int s = 0; s < 2; s++) {
-        jes[s] = new TGraphErrors();
-        jer[s] = new TGraphErrors();
-        for (int p = 0; p < nGen; p++) {
-          const RespFit f = fit == "dgauss"
-                                ? FitResponseDoubleGauss(h[s].resp[e][c][p]).mix
+    // JES / JER vs pT^gen
+    {
+      Out oJes = newOut("jes" + fitTag, Form("jes%s_%s_%s", fitTag.Data(),
+                                             label.Data(), ek.Data()));
+      Out oJer = newOut("jer" + fitTag, Form("jer%s_%s_%s", fitTag.Data(),
+                                             label.Data(), ek.Data()));
+      for (size_t c = 0; c < cents.size(); c++) {
+        TGraphErrors *jes[2], *jer[2];
+        for (int s = 0; s < 2; s++) {
+          jes[s] = new TGraphErrors();
+          jer[s] = new TGraphErrors();
+          for (int p = 0; p < nGen; p++) {
+            const RespFit f =
+                fit == "dgauss" ? FitResponseDoubleGauss(h[s].resp[e][c][p]).mix
                                 : FitResponseCore(h[s].resp[e][c][p]);
-          if (!f.ok) {
-            continue;
+            if (!f.ok) {
+              continue;
+            }
+            const double x = TMath::Sqrt(gEdges[p] * gEdges[p + 1]);
+            const int n = jes[s]->GetN();
+            jes[s]->SetPoint(n, x, f.mean);
+            jes[s]->SetPointError(n, 0, f.meanErr);
+            jer[s]->SetPoint(n, x, f.Jer());
+            jer[s]->SetPointError(n, 0, f.JerErr());
           }
-          const double x = TMath::Sqrt(gEdges[p] * gEdges[p + 1]);
-          const int n = jes[s]->GetN();
-          jes[s]->SetPoint(n, x, f.mean);
-          jes[s]->SetPointError(n, 0, f.meanErr);
-          jer[s]->SetPoint(n, x, f.Jer());
-          jer[s]->SetPointError(n, 0, f.JerErr());
         }
+        std::vector<TString> fitInfo = info(c);
+        fitInfo.push_back(fit == "dgauss" ? "double Gaussian fit"
+                                          : "Gaussian core fit");
+        DrawBoth(oJes, cents[c].key, c, [&](TwoPad &cv, const TString &nm) {
+          return DrawGraphPanel(cv, nm, jes, "p_{T}^{gen} [GeV]",
+                                "JES = #LTp_{T}^{raw} / p_{T}^{gen}#GT",
+                                fitInfo, right, gEdges.front(), gEdges.back(),
+                                true);
+        });
+        DrawBoth(oJer, cents[c].key, c, [&](TwoPad &cv, const TString &nm) {
+          return DrawGraphPanel(
+              cv, nm, jer, "p_{T}^{gen} [GeV]",
+              "JER = #sigma / #LTp_{T}^{raw} / p_{T}^{gen}#GT", fitInfo, right,
+              gEdges.front(), gEdges.back(), false);
+        });
       }
-      const TString tag = Form("%s_%s_%s", label.Data(), ek.Data(), ck.Data());
-      std::vector<TString> fitInfo = info;
-      fitInfo.push_back(fit == "dgauss" ? "double Gaussian fit"
-                                        : "Gaussian core fit");
-      DrawGraphPair("jes_" + tag, jes, "p_{T}^{gen} [GeV]",
-                    "JES = #LTp_{T}^{raw} / p_{T}^{gen}#GT", fitInfo, right,
-                    Form("%s/jes%s/%s/jes%s_%s.png", outDir.Data(),
-                         fitTag.Data(), ck.Data(), fitTag.Data(), tag.Data()),
-                    gEdges.front(), gEdges.back(), true);
-      DrawGraphPair("jer_" + tag, jer, "p_{T}^{gen} [GeV]",
-                    "JER = #sigma / #LTp_{T}^{raw} / p_{T}^{gen}#GT", fitInfo,
-                    right,
-                    Form("%s/jer%s/%s/jer%s_%s.png", outDir.Data(),
-                         fitTag.Data(), ck.Data(), fitTag.Data(), tag.Data()),
-                    gEdges.front(), gEdges.back(), false);
+      SaveGrid(oJes);
+      SaveGrid(oJer);
+    }
+
+    // PF fractions: mean vs raw pT, distributions in raw pT ranges
+    for (int t = 0; t < kNPFTypes; t++) {
+      const TString tn = PFFracNames[t];
+      Out oMean = newOut("pf_mean", Form("pfmean_%s_%s_%s", tn.Data(),
+                                         label.Data(), ek.Data()));
+      for (size_t c = 0; c < cents.size(); c++) {
+        TGraphErrors *m[2];
+        for (int s = 0; s < 2; s++) {
+          m[s] = new TGraphErrors();
+          TH2D *h2 = h[s].pf[e][c][t];
+          for (int p = 0; p < nPF; p++) {
+            const int b0 = h2->GetXaxis()->FindBin(pfEdges[p] + 1e-3);
+            const int b1 = h2->GetXaxis()->FindBin(pfEdges[p + 1] - 1e-3);
+            TH1D *py =
+                h2->ProjectionY(Form("%s_py%d", h2->GetName(), p), b0, b1, "e");
+            if (py->GetEffectiveEntries() >= 20) {
+              const int n = m[s]->GetN();
+              m[s]->SetPoint(n, TMath::Sqrt(pfEdges[p] * pfEdges[p + 1]),
+                             py->GetMean());
+              m[s]->SetPointError(n, 0, py->GetMeanError());
+            }
+            delete py;
+          }
+        }
+        DrawBoth(oMean, cents[c].key, c, [&](TwoPad &cv, const TString &nm) {
+          return DrawGraphPanel(cv, nm, m, "p_{T}^{raw} [GeV]",
+                                Form("#LT%s#GT", tn.Data()), info(c), right,
+                                pfEdges.front(), pfEdges.back(), false);
+        });
+      }
+      SaveGrid(oMean);
+
+      for (const auto &pr : PFDistPt()) {
+        Out oDist = newOut("pf_dist",
+                           Form("pfdist_%s_%s_%s_pt%.0f_%.0f", tn.Data(),
+                                label.Data(), ek.Data(), pr.first, pr.second));
+        for (size_t c = 0; c < cents.size(); c++) {
+          TH1D *d[2];
+          for (int s = 0; s < 2; s++) {
+            TH2D *h2 = h[s].pf[e][c][t];
+            d[s] =
+                h2->ProjectionY(Form("%s_d%.0f", h2->GetName(), pr.first),
+                                h2->GetXaxis()->FindBin(pr.first + 1e-3),
+                                h2->GetXaxis()->FindBin(pr.second - 1e-3), "e");
+            d[s]->SetDirectory(nullptr);
+            if (d[s]->Integral() > 0) {
+              d[s]->Scale(1.0 / d[s]->Integral(), "width");
+            }
+          }
+          std::vector<TString> dinfo = info(c);
+          dinfo.push_back(
+              Form("%.0f < p_{T}^{raw} < %.0f GeV", pr.first, pr.second));
+          DrawBoth(oDist, cents[c].key, c, [&](TwoPad &cv, const TString &nm) {
+            return DrawHistPanel(cv, nm, d, tn, "1/N dN/d" + tn, false, true,
+                                 dinfo, right, 0.0, 1.02);
+          });
+        }
+        SaveGrid(oDist);
+      }
     }
   }
   std::cout << "Plots in " << outDir << "\n";
