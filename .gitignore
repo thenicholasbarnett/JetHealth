@@ -1,0 +1,23 @@
+# build outputs
+build/
+lib/
+
+# SCRAM source
+bin/*
+!bin/BuildFile.xml
+!bin/*.cc
+
+# analysis outputs
+plots/
+condor/submissions/
+*.root
+*.png
+*.pdf
+
+# editor/OS
+*.swp
+.DS_Store
+
+# scratch work
+local/
+tmp/

@@ -1,0 +1,172 @@
+# JetHealth
+
+Jet health from HiForests: kinematics, PF composition and (MC) jet energy
+response as THnSparses. First use is comparing prompt vs rereco PbPb MC
+(2023 and 2024 DiJet pThat15). Started from `analysis-template`.
+
+Everything is in **raw pT** for now (no JECs applied), and each forest's
+`jtpt` corrections come from whatever GlobalTag it was made with, so `jtpt`
+isn't comparable across releases anyway.
+
+## Build
+
+```sh
+git clone https://github.com/thenicholasbarnett/JetHealth.git && cd JetHealth   # private: needs a token or use the git@ URL with an ssh key
+cmsenv   # inside any CMSSW area, on lxplus
+mkdir build && cd build
+cmake ..
+cmake --build . -j
+ctest
+```
+
+On lxplus run `cmsenv` first. Don't build with `-DCMAKE_BUILD_TYPE=Release`
+if you want `ctest` to mean anything (it defines `NDEBUG`, which drops the
+asserts).
+
+## File lists
+
+On lxplus:
+
+```sh
+bash lists/make_lists.sh          # /eos/... paths
+bash lists/make_lists.sh xrootd   # root://eoscms.cern.ch//eos/... for condor
+```
+
+Writes `lists/MC_{prompt,rereco}_{2023PbPb,2024PbPb}.txt`. For one sample by
+hand it's
+
+```sh
+find /eos/cms/store/group/phys_heavyions/nbarnett/HiForest/MC/2026rereco/prompt/2024PbPb \
+    -name '*.root' -not -path '*/failed/*' | sort > lists/MC_prompt_2024PbPb.txt
+```
+
+`failed/` is where CRAB puts outputs of failed jobs.
+
+Local tests: put one forest per sample in `data/sample/` (`*.root` is
+gitignored).
+
+## Running
+
+```sh
+./build/bin/runJetHealth -input lists/MC_prompt_2024PbPb.txt -output out/MC_prompt_2024PbPb.root -year 2024
+```
+
+```sh
+root -l -b -q 'macros/runJetHealth.C("forest.root", "out.root", 2024)'
+```
+
+| Flag | Default | |
+| :-: | - | - |
+| `-input` | | one forest `.root` or a file list |
+| `-output` | | output ROOT file |
+| `-year` | | `2023` or `2024`, picks the jet veto map |
+| `-jets` | `akCs4PFJetAnalyzer/t` | jet tree |
+| `-maxevents` | `-1` | |
+| `-filters` | `pprimaryVertexFilter,pclusterCompatibilityFilter,pphfCoincFilter2Th4` | skim branches, ANDed |
+| `-flavor` | `refparton_flavorForB` | MC flavor branch |
+
+MC is detected from `refpt` in the jet tree. MC fills are weighted by
+`weight`.
+
+Event selection: `|vz| < 15`, the skim filters, then the JME Run 3 event
+veto (any jet with pT > 15, passing ID, CEF + NEF < 0.9, in a vetoed region
+kills the event). Jets: `|eta| < 5.2` and outside the veto map. No jet ID
+on the filled jets, so the PF fractions aren't sculpted by it.
+
+Jet ID and veto maps come from HIN-Jets' `JetSelector` (v1.0, copied into
+`include/JetSelector.h`, JSONs in `data/json/`), `System::Ion`,
+`jetvetomap_all`:
+
+| `-year` | Veto map |
+| :-: | - |
+| 2023 | `Summer23BPixPrompt23_RunD_V1` |
+| 2024 | `Summer24Prompt24_RunBCDEFGHI_V1` |
+
+The event veto uses **raw pT** for the 15 GeV threshold (no JECs yet). The
+stock forests cut at raw pT > 15 anyway, so every jet is a candidate.
+`data/json` is found through `JETHEALTH_DIR`, the source dir baked in at
+build time.
+
+## Condor
+
+On lxplus, after building with `cmsenv` active:
+
+```sh
+bash lists/make_lists.sh xrootd
+bash condor/submit.sh lists/MC_prompt_2024PbPb.txt 2024 /eos/cms/store/group/phys_heavyions/nbarnett/JetHealth
+```
+
+`submit.sh LIST YEAR OUTDIR [NFILES] [-n]` splits the list into `NFILES`
+forests per job (default 20, so ~8000 files is ~400 jobs), one condor
+cluster per list. Each job runs `build/bin/runJetHealth` under the CMSSW
+area that was `cmsenv`'d at submit time and `xrdcp`s
+`output_N.root` to `OUTDIR/<list name>/<timestamp>/`. The submission (chunk
+lists, `submit.condor`, logs) is in `condor/submissions/<list
+name>/<timestamp>/`. `-n` writes it without submitting. Jet tree etc. go
+through `JETHEALTH_ARGS`:
+
+```sh
+JETHEALTH_ARGS="-jets akCs4FlowPFJetAnalyzer/t" bash condor/submit.sh ...
+```
+
+Jobs read the binary, the chunk lists and `data/json` from the repo on AFS,
+so keep the clone on AFS and don't rebuild while jobs run. Merge with
+
+```sh
+hadd -j 8 MC_prompt_2024PbPb.root /eos/.../MC_prompt_2024PbPb/<timestamp>/output_*.root
+```
+
+## Plotting
+
+```sh
+./build/bin/plotPromptVsRereco -prompt MC_prompt_2024PbPb.root -rereco MC_rereco_2024PbPb.root -label 2024PbPb
+```
+
+Two merged MC outputs, rereco / prompt in the ratio panels, per
+|eta^reco| region (< 5.2, < 1.3, 1.3-2.5, 2.5-3, 3-5.2) and centrality class
+(0-100, 0-10, 10-30, 30-50, 50-90%), into `plots/<label>/`:
+
+| Dir | |
+| - | - |
+| `rawpt/` | raw pT per event |
+| `response/` | raw pT / pT^gen, unit area, pT^gen 30-40, 60-80, 100-120, 200-250 |
+| `jes/` | JES = mean of a Gaussian fit to the response core vs pT^gen |
+| `jer/` | JER = sigma / mean of the same fit vs pT^gen |
+
+Fit: mean +- 1.5 sigma, 3 iterations from the histogram mean and RMS, 50
+effective entries minimum (same as L2Res `plotResponseStages`). pT^gen bins
+are in `GenPtEdges()` in the macro. Low pT^gen is biased by the forest's raw
+pT > 15 cut (the low tail of the response is missing), more so in central
+events.
+
+## Output
+
+| Object | Axes |
+| - | - |
+| `hs_kin` | rawpt, eta, phi, hiBin |
+| `hs_pfFrac` | rawpt, eta, hiBin, PF type (CHF NHF CEF NEF MUF), fraction |
+| `hs_response` (MC) | rawpt, refpt (pT^gen), eta, hiBin, rawpt/refpt, flavor (none d u s c b g) |
+
+Plus `hvz_all`, `hvz`, `hfilters` (each filter, all, event veto), `hjets`
+(all, outside veto map), `hhiBin`, `hnref`, `hpthat` (MC), and `info/` with
+the GlobalTag, jet tree, filters, veto map and flavor branch used.
+
+The PF sparse gets one entry per PF type per jet, so it keeps each
+fraction's distribution vs (pT, eta, hiBin) but not the correlations between
+fractions. Binning is in `include/Binning.h`.
+
+## Layout
+
+```
+include/    ForestTrees.h (TTreeReader structs), Binning.h, JetHealthHists.h, RunJetHealth.h,
+            JetSelector.h (HIN-Jets)
+data/json/  jetid.json + 2023/2024 veto maps (HIN-Jets)
+src/        implementations, compiled into libjethealth
+            plotting/PlotStyle.h (trimmed from L2Res), Colors.h
+macros/     runJetHealth.C, plotPromptVsRereco.C (compiled binaries + interactive macros)
+condor/     submit.sh + run_job.sh
+lists/      make_lists.sh + the file lists it writes
+data/sample/ local test forests (not committed)
+tests/      TestJetHealth.cxx, toy forest through runJetHealth
+cmake/      CMSSWCompat.cmake + FindVdt.cmake from analysis-template
+```
