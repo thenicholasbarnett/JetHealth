@@ -211,8 +211,9 @@ SampleHists ReadSample(const TString &path, int s) {
   return out;
 }
 
-// ratio panel y range from the well-measured points (relative error < 50%),
-// all of them if none are; log scale when they span more than a factor 3
+// ratio panel y range from the well-measured points (relative error < 20%,
+// then 50%, then any, until 3 points pass),
+// log scale when they span more than a factor 3
 struct RatioRange {
   double lo = 1, hi = 1;
   bool log = false;
@@ -220,15 +221,22 @@ struct RatioRange {
 
 RatioRange GetRatioRange(const std::vector<std::pair<double, double>> &pts) {
   RatioRange rr;
-  bool any = false;
-  for (int pass = 0; pass < 2 && !any; pass++) {
+  // loosen the error cut until at least 3 points pass
+  for (double maxRel : {0.2, 0.5, 1e9}) {
+    double lo = 1, hi = 1;
+    int n = 0;
     for (const auto &[v, ev] : pts) {
-      if (v <= 0 || (pass == 0 && ev > 0.5 * v)) {
+      if (v <= 0 || ev > maxRel * v) {
         continue;
       }
-      rr.lo = std::min(rr.lo, v);
-      rr.hi = std::max(rr.hi, v);
-      any = true;
+      lo = std::min(lo, v);
+      hi = std::max(hi, v);
+      n++;
+    }
+    rr.lo = lo;
+    rr.hi = hi;
+    if (n >= 3) {
+      break;
     }
   }
   if (rr.hi / rr.lo > 3) {
@@ -308,6 +316,10 @@ bool DrawHistPanel(TwoPad &cv, const TString &name, TH1D *const hIn[2],
   cv.ratio->SetLogy(rr.log);
   StyleH(r, SampleColor(kRereco), 1);
   TuneRatio(r, xTitle, "/ prompt", rr.lo, rr.hi);
+  if (rr.log) {
+    r->GetYaxis()->SetMoreLogLabels();
+    r->GetYaxis()->SetNoExponent();
+  }
   r->GetXaxis()->SetRangeUser(xLo, xHi);
   if (logx) {
     r->GetXaxis()->SetMoreLogLabels();
@@ -407,6 +419,10 @@ bool DrawGraphPanel(TwoPad &cv, const TString &name, TGraphErrors *const gIn[2],
   TH1D *rFrame = new TH1D(name + "_rframe", "", 1, xLo, xHi);
   rFrame->SetDirectory(nullptr);
   TuneRatio(rFrame, xTitle, "/ prompt", rr.lo, rr.hi);
+  if (rr.log) {
+    rFrame->GetYaxis()->SetMoreLogLabels();
+    rFrame->GetYaxis()->SetNoExponent();
+  }
   rFrame->GetXaxis()->SetMoreLogLabels();
   rFrame->GetXaxis()->SetNoExponent();
   rFrame->Draw("AXIS");
