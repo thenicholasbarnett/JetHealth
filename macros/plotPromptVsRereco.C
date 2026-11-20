@@ -211,6 +211,39 @@ SampleHists ReadSample(const TString &path, int s) {
   return out;
 }
 
+// ratio panel y range from the well-measured points (relative error < 50%),
+// all of them if none are; log scale when they span more than a factor 3
+struct RatioRange {
+  double lo = 1, hi = 1;
+  bool log = false;
+};
+
+RatioRange GetRatioRange(const std::vector<std::pair<double, double>> &pts) {
+  RatioRange rr;
+  bool any = false;
+  for (int pass = 0; pass < 2 && !any; pass++) {
+    for (const auto &[v, ev] : pts) {
+      if (v <= 0 || (pass == 0 && ev > 0.5 * v)) {
+        continue;
+      }
+      rr.lo = std::min(rr.lo, v);
+      rr.hi = std::max(rr.hi, v);
+      any = true;
+    }
+  }
+  if (rr.hi / rr.lo > 3) {
+    rr.log = true;
+    rr.lo /= 1.3;
+    rr.hi *= 1.3;
+  } else {
+    // just below the lowest and just above the highest ratio
+    const double pad = 0.08 * (rr.hi - rr.lo) + 0.005;
+    rr.lo -= pad;
+    rr.hi += pad;
+  }
+  return rr;
+}
+
 // prompt and rereco hists on top, rereco / prompt below, into cv's pads
 bool DrawHistPanel(TwoPad &cv, const TString &name, TH1D *const hIn[2],
                    const TString &xTitle, const TString &yTitle, bool logx,
@@ -267,18 +300,14 @@ bool DrawHistPanel(TwoPad &cv, const TString &name, TH1D *const hIn[2],
   TH1D *r = (TH1D *)h[kRereco]->Clone(name + "_ratio");
   r->SetDirectory(nullptr);
   r->Divide(h[kPrompt]);
-  double rLo = 1, rHi = 1;
+  std::vector<std::pair<double, double>> pts;
   for (int b = r->FindBin(xLo); b <= r->FindBin(xHi * 0.9999); b++) {
-    const double v = r->GetBinContent(b);
-    if (v > 0 && r->GetBinError(b) < 0.5 * v) {
-      rLo = std::min(rLo, v);
-      rHi = std::max(rHi, v);
-    }
+    pts.push_back({r->GetBinContent(b), r->GetBinError(b)});
   }
-  const double pad = 0.1 * (rHi - rLo) + 0.02;
+  const RatioRange rr = GetRatioRange(pts);
+  cv.ratio->SetLogy(rr.log);
   StyleH(r, SampleColor(kRereco), 1);
-  TuneRatio(r, xTitle, "/ prompt", std::max(0.5, rLo - pad),
-            std::min(1.5, rHi + pad));
+  TuneRatio(r, xTitle, "/ prompt", rr.lo, rr.hi);
   r->GetXaxis()->SetRangeUser(xLo, xHi);
   if (logx) {
     r->GetXaxis()->SetMoreLogLabels();
@@ -349,7 +378,7 @@ bool DrawGraphPanel(TwoPad &cv, const TString &name, TGraphErrors *const gIn[2],
 
   // ratio where both have a point at the same x
   TGraphErrors *r = new TGraphErrors();
-  double rLo = 1, rHi = 1;
+  std::vector<std::pair<double, double>> pts;
   for (int i = 0; i < g[kRereco]->GetN(); i++) {
     for (int k = 0; k < g[kPrompt]->GetN(); k++) {
       if (std::fabs(g[kPrompt]->GetX()[k] - g[kRereco]->GetX()[i]) > 1e-6) {
@@ -367,18 +396,17 @@ bool DrawGraphPanel(TwoPad &cv, const TString &name, TGraphErrors *const gIn[2],
       const int n = r->GetN();
       r->SetPoint(n, g[kRereco]->GetX()[i], v);
       r->SetPointError(n, 0, ev);
-      rLo = std::min(rLo, v - ev);
-      rHi = std::max(rHi, v + ev);
+      pts.push_back({v, ev});
     }
   }
+  const RatioRange rr = GetRatioRange(pts);
   cv.ratio->cd();
+  cv.ratio->SetLogy(rr.log);
   cv.ratio->SetLogx();
   cv.ratio->SetGridy();
   TH1D *rFrame = new TH1D(name + "_rframe", "", 1, xLo, xHi);
   rFrame->SetDirectory(nullptr);
-  const double pad = 0.1 * (rHi - rLo) + 0.01;
-  TuneRatio(rFrame, xTitle, "/ prompt", std::max(0.5, rLo - pad),
-            std::min(1.5, rHi + pad));
+  TuneRatio(rFrame, xTitle, "/ prompt", rr.lo, rr.hi);
   rFrame->GetXaxis()->SetMoreLogLabels();
   rFrame->GetXaxis()->SetNoExponent();
   rFrame->Draw("AXIS");
