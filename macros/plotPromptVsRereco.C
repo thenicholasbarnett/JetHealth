@@ -591,14 +591,14 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
                                           : "Gaussian core fit");
         DrawBoth(oJes, cents[c].key, c, [&](TwoPad &cv, const TString &nm) {
           return DrawGraphPanel(cv, nm, jes, "p_{T}^{gen} [GeV]",
-                                "JES = #LTp_{T}^{raw} / p_{T}^{gen}#GT",
+                                "#LTp_{T}^{raw} / p_{T}^{gen}#GT",
                                 fitInfo, right, gEdges.front(), gEdges.back(),
                                 true);
         });
         DrawBoth(oJer, cents[c].key, c, [&](TwoPad &cv, const TString &nm) {
           return DrawGraphPanel(
               cv, nm, jer, "p_{T}^{gen} [GeV]",
-              "JER = #sigma / #LTp_{T}^{raw} / p_{T}^{gen}#GT", fitInfo, right,
+              "#sigma / #LTp_{T}^{raw} / p_{T}^{gen}#GT", fitInfo, right,
               gEdges.front(), gEdges.back(), false);
         });
       }
