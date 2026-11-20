@@ -6,6 +6,7 @@
 //   -label 2024PbPb
 //   # -output dir (default plots)
 //   # -fit gauss|dgauss (JES / JER, default gauss)
+//   # -only rawpt,response,jes,pf (default all; jes makes JES and JER)
 //
 // Interpreted:
 //
@@ -45,6 +46,8 @@ R__LOAD_LIBRARY(build/lib/libjethealth.so)
 #include "THnSparse.h"
 #include "TLine.h"
 #include "TMath.h"
+#include "TObjArray.h"
+#include "TObjString.h"
 #include "TString.h"
 #include "TSystem.h"
 
@@ -248,6 +251,14 @@ RatioRange GetRatioRange(const std::vector<std::pair<double, double>> &pts) {
     const double pad = 0.08 * (rr.hi - rr.lo) + 0.005;
     rr.lo -= pad;
     rr.hi += pad;
+    // edges on round steps so the tick labels are clean
+    const double span = rr.hi - rr.lo;
+    const double step = span < 0.05  ? 0.005
+                        : span < 0.2 ? 0.01
+                        : span < 0.5 ? 0.05
+                                     : 0.1;
+    rr.lo = std::floor(rr.lo / step) * step;
+    rr.hi = std::ceil(rr.hi / step) * step;
   }
   return rr;
 }
@@ -464,11 +475,25 @@ void SaveGrid(const Out &o) {
 } // namespace
 
 void plotPromptVsRereco(TString prompt, TString rereco, TString label,
-                        TString outDir = "", TString fit = "gauss") {
+                        TString outDir = "", TString fit = "gauss",
+                        TString only = "") {
   if (fit != "gauss" && fit != "dgauss") {
     throw std::invalid_argument("ERROR: -fit is gauss or dgauss");
   }
   const TString fitTag = fit == "dgauss" ? "_dgauss" : "";
+  // which quantities to make, "" = all
+  std::vector<TString> onlyList;
+  {
+    TObjArray *tok = only.Tokenize(",");
+    for (int i = 0; i < tok->GetEntries(); i++) {
+      onlyList.push_back(((TObjString *)tok->At(i))->GetString());
+    }
+    delete tok;
+  }
+  auto want = [&](const char *q) {
+    return onlyList.empty() || std::find(onlyList.begin(), onlyList.end(),
+                                         TString(q)) != onlyList.end();
+  };
   SetupPlotStyle();
 
   SampleHists h[2] = {ReadSample(prompt, kPrompt), ReadSample(rereco, kRereco)};
@@ -507,7 +532,7 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
     auto info = [&](size_t c) { return InfoLines(etas[e], cents[c]); };
 
     // raw pT per event
-    {
+    if (want("rawpt")) {
       Out o = newOut("rawpt", Form("rawpt_%s_%s", label.Data(), ek.Data()));
       for (size_t c = 0; c < cents.size(); c++) {
         TH1D *pt[2];
@@ -530,6 +555,9 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
 
     // response distributions
     for (double ptLo : DistGenPt()) {
+      if (!want("response")) {
+        break;
+      }
       const int p = (int)(std::lower_bound(gEdges.begin(), gEdges.end(), ptLo) -
                           gEdges.begin());
       if (p >= nGen) {
@@ -561,7 +589,7 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
     }
 
     // JES / JER vs pT^gen
-    {
+    if (want("jes") || want("jer")) {
       Out oJes = newOut("jes" + fitTag, Form("jes%s_%s_%s", fitTag.Data(),
                                              label.Data(), ek.Data()));
       Out oJer = newOut("jer" + fitTag, Form("jer%s_%s_%s", fitTag.Data(),
@@ -591,15 +619,14 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
                                           : "Gaussian core fit");
         DrawBoth(oJes, cents[c].key, c, [&](TwoPad &cv, const TString &nm) {
           return DrawGraphPanel(cv, nm, jes, "p_{T}^{gen} [GeV]",
-                                "#LTp_{T}^{raw} / p_{T}^{gen}#GT",
-                                fitInfo, right, gEdges.front(), gEdges.back(),
-                                true);
+                                "#LTp_{T}^{raw} / p_{T}^{gen}#GT", fitInfo,
+                                right, gEdges.front(), gEdges.back(), true);
         });
         DrawBoth(oJer, cents[c].key, c, [&](TwoPad &cv, const TString &nm) {
-          return DrawGraphPanel(
-              cv, nm, jer, "p_{T}^{gen} [GeV]",
-              "#sigma / #LTp_{T}^{raw} / p_{T}^{gen}#GT", fitInfo, right,
-              gEdges.front(), gEdges.back(), false);
+          return DrawGraphPanel(cv, nm, jer, "p_{T}^{gen} [GeV]",
+                                "#sigma / #LTp_{T}^{raw} / p_{T}^{gen}#GT",
+                                fitInfo, right, gEdges.front(), gEdges.back(),
+                                false);
         });
       }
       SaveGrid(oJes);
@@ -607,7 +634,7 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
     }
 
     // PF fractions: mean vs raw pT, distributions in raw pT ranges
-    for (int t = 0; t < kNPFTypes; t++) {
+    for (int t = 0; t < kNPFTypes && want("pf"); t++) {
       const TString tn = PFFracNames[t];
       Out oMean = newOut("pf_mean", Form("pfmean_%s_%s_%s", tn.Data(),
                                          label.Data(), ek.Data()));
@@ -689,19 +716,21 @@ std::string getFlag(int argc, char *argv[], const std::string &flag,
 int main(int argc, char *argv[]) {
   static const char *const kUsage =
       "Usage: plotPromptVsRereco -prompt prompt.root -rereco rereco.root"
-      " -label 2024PbPb [-output dir] [-fit gauss|dgauss]\n";
+      " -label 2024PbPb [-output dir] [-fit gauss|dgauss]"
+      " [-only rawpt,response,jes,pf]\n";
 
   std::string prompt = getFlag(argc, argv, "-prompt");
   std::string rereco = getFlag(argc, argv, "-rereco");
   std::string label = getFlag(argc, argv, "-label");
   std::string output = getFlag(argc, argv, "-output");
   std::string fit = getFlag(argc, argv, "-fit", "gauss");
+  std::string only = getFlag(argc, argv, "-only");
   if (prompt.empty() || rereco.empty() || label.empty()) {
     std::cerr << kUsage;
     return 1;
   }
   try {
-    plotPromptVsRereco(prompt, rereco, label, output, fit);
+    plotPromptVsRereco(prompt, rereco, label, output, fit, only);
   } catch (const std::exception &e) {
     std::cerr << e.what() << "\n";
     return 1;

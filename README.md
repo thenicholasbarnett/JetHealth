@@ -143,6 +143,9 @@ Two merged MC outputs, rereco / prompt in the ratio panels, per
 | `pf_mean/` | mean PF fraction (CHF NHF CEF NEF MUF) vs raw pT |
 | `pf_dist/` | PF fraction distributions, unit area, raw pT 30-60 and 100-200 |
 
+`-only rawpt,response,jes,pf` makes just those quantities (`jes` makes JES
+and JER), so a change to one plot type doesn't redo the rest.
+
 Every quantity also gets a centrality grid in `<quantity>/grid/`, 2 rows x 3
 columns (inclusive | 0-10 | 10-30 / 30-50 | 50-70 | 70-90%), each cell the
 same plot as the single PNG.
