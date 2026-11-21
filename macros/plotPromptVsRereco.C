@@ -23,18 +23,13 @@
 //   <label>/pf_dist/   PF fraction distributions, unit area, two raw pT ranges
 // each also as a 2 row x 3 column centrality grid in <quantity>/grid/
 // JES = mean, JER = sigma / mean of a Gaussian fit to the response core
-// (gauss) or of the double Gaussian mixture (dgauss), plotting/ResponseFits.h
+// (gauss) or of the double Gaussian mixture (dgauss), nsbsw/fitting/ResponseFits.h
 
 #ifdef __CLING__
+// interpreted: no build needed, headers only
 // clang-format off
 R__ADD_INCLUDE_PATH(include)
-R__ADD_INCLUDE_PATH(cfg)
 R__ADD_INCLUDE_PATH(external)
-#if defined(__APPLE__)
-R__LOAD_LIBRARY(build/lib/libjethealth.dylib)
-#else
-R__LOAD_LIBRARY(build/lib/libjethealth.so)
-#endif
 // clang-format on
 #endif
 
@@ -52,13 +47,18 @@ R__LOAD_LIBRARY(build/lib/libjethealth.so)
 #include "TSystem.h"
 
 #include "JetHealthHists.h"
-#include "plotting/PlotStyle.h"
+#include "nsbsw/plotting/Colors.h"
+#include "nsbsw/plotting/PlotStyle.h"
+#include "nsbsw/plotting/Ranges.h"
 #include "plotting/Regions.h"
-#include "plotting/ResponseFits.h"
+#include "nsbsw/fitting/ResponseFits.h"
 
 #include <algorithm>
 #include <iostream>
 #include <vector>
+
+using namespace nsbsw::fitting;
+using namespace nsbsw::plotting;
 
 namespace {
 
@@ -212,55 +212,6 @@ SampleHists ReadSample(const TString &path, int s) {
   }
   fi->Close();
   return out;
-}
-
-// ratio panel y range from the well-measured points (relative error < 20%,
-// then 50%, then any, until 3 points pass),
-// log scale when they span more than a factor 3
-struct RatioRange {
-  double lo = 1, hi = 1;
-  bool log = false;
-};
-
-RatioRange GetRatioRange(const std::vector<std::pair<double, double>> &pts) {
-  RatioRange rr;
-  // loosen the error cut until at least 3 points pass
-  for (double maxRel : {0.2, 0.5, 1e9}) {
-    double lo = 1, hi = 1;
-    int n = 0;
-    for (const auto &[v, ev] : pts) {
-      if (v <= 0 || ev > maxRel * v) {
-        continue;
-      }
-      lo = std::min(lo, v);
-      hi = std::max(hi, v);
-      n++;
-    }
-    rr.lo = lo;
-    rr.hi = hi;
-    if (n >= 3) {
-      break;
-    }
-  }
-  if (rr.hi / rr.lo > 3) {
-    rr.log = true;
-    rr.lo /= 1.3;
-    rr.hi *= 1.3;
-  } else {
-    // just below the lowest and just above the highest ratio
-    const double pad = 0.08 * (rr.hi - rr.lo) + 0.005;
-    rr.lo -= pad;
-    rr.hi += pad;
-    // edges on round steps so the tick labels are clean
-    const double span = rr.hi - rr.lo;
-    const double step = span < 0.05  ? 0.005
-                        : span < 0.2 ? 0.01
-                        : span < 0.5 ? 0.05
-                                     : 0.1;
-    rr.lo = std::floor(rr.lo / step) * step;
-    rr.hi = std::ceil(rr.hi / step) * step;
-  }
-  return rr;
 }
 
 // prompt and rereco hists on top, rereco / prompt below, into cv's pads

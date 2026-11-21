@@ -10,23 +10,25 @@
 //   # -centtable auto|forest|table.txt
 //   # -spike 1.5 (0 = off)  -spikeunmatched 0|1
 //   # -unmatchedmax 3 (0 = off)  -mismatchmax 3 (0 = off)
-//   # -unmatchedmax 3 (0 = off)  -mismatchmax 3 (0 = off)
 //
 // Interpreted:
 //
 // root -l -b -q 'macros/runJetHealth.C("forest.root", "out.root", 2024)'
+//   # from the repo root, no build needed
 
 #ifdef __CLING__
+// interpreted: no build needed, list every src/ file this macro uses
 // clang-format off
 R__ADD_INCLUDE_PATH(include)
-R__ADD_INCLUDE_PATH(cfg)
 R__ADD_INCLUDE_PATH(external)
-#if defined(__APPLE__)
-R__LOAD_LIBRARY(build/lib/libjethealth.dylib)
-#else
-R__LOAD_LIBRARY(build/lib/libjethealth.so)
-#endif
+R__ADD_INCLUDE_PATH(src)
 // clang-format on
+// repo root, run from there
+#define ANALYSIS_DIR "."
+#include "Centrality.cxx"
+#include "ForestTrees.cxx"
+#include "JetHealthHists.cxx"
+#include "RunJetHealth.cxx"
 #endif
 
 #include "RunJetHealth.h"

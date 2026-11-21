@@ -2,7 +2,6 @@
 #define FORESTTREES_H
 
 #include "TChain.h"
-#include "TLeaf.h"
 #include "TString.h"
 #include "TTreeReader.h"
 #include "TTreeReaderArray.h"
@@ -12,18 +11,6 @@
 #include <memory>
 #include <optional>
 #include <vector>
-
-// "a.root" or a text file with one .root per line ('#' comments ok)
-std::vector<TString> ReadInputFiles(const TString &input);
-
-// one TChain over every input file, throws if the tree is missing
-std::unique_ptr<TChain> OpenChain(const TString &treePath,
-                                  const std::vector<TString> &files);
-
-// TTreeReader binds lazily and only complains on first read, so check the
-// branch and its type up front
-void RequireLeaf(TChain *t, const TString &name, const char *type);
-bool HasLeaf(TChain *t, const TString &name);
 
 // hiEvtAnalyzer/HiTree
 struct EventInfo {

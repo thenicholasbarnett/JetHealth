@@ -17,7 +17,7 @@
 //   dist/      q + g, quark, gluon responses (q and g as fractions of q + g)
 //              with the double Gaussian on q + g (and its two components)
 //              and single Gaussians on q and g, all over each hist's trunc95
-//              window (plotting/ResponseFits.h), a few pT^gen bins
+//              window (nsbsw/fitting/ResponseFits.h), a few pT^gen bins
 //   mean/      component means vs pT^gen: double Gaussian narrow / wide,
 //              quark / gluon
 //   width/     component sigma / mean vs pT^gen
@@ -26,15 +26,10 @@
 // (unmatched to a parton not used).
 
 #ifdef __CLING__
+// interpreted: no build needed, headers only
 // clang-format off
 R__ADD_INCLUDE_PATH(include)
-R__ADD_INCLUDE_PATH(cfg)
 R__ADD_INCLUDE_PATH(external)
-#if defined(__APPLE__)
-R__LOAD_LIBRARY(build/lib/libjethealth.dylib)
-#else
-R__LOAD_LIBRARY(build/lib/libjethealth.so)
-#endif
 // clang-format on
 #endif
 
@@ -50,14 +45,18 @@ R__LOAD_LIBRARY(build/lib/libjethealth.so)
 #include "TSystem.h"
 
 #include "JetHealthHists.h"
-#include "plotting/PlotStyle.h"
+#include "nsbsw/plotting/Colors.h"
+#include "nsbsw/plotting/PlotStyle.h"
 #include "plotting/Regions.h"
-#include "plotting/ResponseFits.h"
+#include "nsbsw/fitting/ResponseFits.h"
 
 #include <algorithm>
 #include <iostream>
 #include <stdexcept>
 #include <vector>
+
+using namespace nsbsw::fitting;
+using namespace nsbsw::plotting;
 
 namespace {
 

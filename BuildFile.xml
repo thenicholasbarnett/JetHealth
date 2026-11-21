@@ -7,14 +7,12 @@
 <use name="rootphysics"/>
 
 <include_path path="include"/>
-<include_path path="cfg"/>
 <include_path path="external"/>
-<flags CXXFLAGS="-Isrc/Analysis/JetHealth/include -Isrc/Analysis/JetHealth/external -Isrc/Analysis/JetHealth/cfg -DSTANDALONE"/>
+<flags CXXFLAGS="-Isrc/Analysis/JetHealth/include -Isrc/Analysis/JetHealth/external -DSTANDALONE"/>
 <flags ADD_SUBDIR="1"/>
 
 <export>
   <lib name="1"/>
   <include_path path="include"/>
-  <include_path path="cfg"/>
   <include_path path="external"/>
 </export>

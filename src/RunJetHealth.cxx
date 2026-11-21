@@ -14,6 +14,12 @@
 #include "JetHealthHists.h"
 #include "JetSelector.h"
 
+#include "nsbsw/hin/Forest.h"
+#include "nsbsw/io/Chain.h"
+#include "nsbsw/io/Leaves.h"
+
+using namespace nsbsw;
+
 #include <iostream>
 #include <stdexcept>
 
@@ -74,7 +80,7 @@ TString VetoMapFile(Int_t year) {
 TString DefaultCentTable(Int_t year) {
   const char *gt = year == 2023 ? "132X_mcRun3_2023_realistic_HI_v10"
                                 : "141X_mcRun3_2024_realistic_HI_v11";
-  return Form("%s/data/centrality/%s.txt", JETHEALTH_DIR, gt);
+  return Form("%s/data/centrality/%s.txt", ANALYSIS_DIR, gt);
 }
 
 } // namespace
@@ -83,14 +89,14 @@ void runJetHealth(TString input, TString output, Int_t year, TString jetTree,
                   Long64_t maxEvents, TString filters, TString flavorBranch,
                   TString centTable, Double_t spikeFactor, bool spikeUnmatched,
                   Double_t unmatchedMax, Double_t mismatchMax) {
-  const std::vector<TString> files = ReadInputFiles(input);
+  const std::vector<TString> files = io::ReadInputFiles(input);
   const std::vector<TString> filterNames = SplitComma(filters);
 
-  auto evtChain = OpenChain("hiEvtAnalyzer/HiTree", files);
-  auto skimChain = OpenChain("skimanalysis/HltTree", files);
-  auto jetChain = OpenChain(jetTree, files);
+  auto evtChain = io::OpenChain(hin::tree::kEvent, files);
+  auto skimChain = io::OpenChain(hin::tree::kSkim, files);
+  auto jetChain = io::OpenChain(jetTree, files);
 
-  const bool isMC = HasLeaf(jetChain.get(), "refpt");
+  const bool isMC = io::HasLeaf(jetChain.get(), "refpt");
 
   EventInfo::Check(evtChain.get(), isMC);
   EventFilters::Check(skimChain.get(), filterNames);
@@ -103,7 +109,7 @@ void runJetHealth(TString input, TString output, Int_t year, TString jetTree,
   EventFilters fltr(skimR, filterNames);
   RecoJets jt(jetR, isMC, flavorBranch);
 
-  const TString jsonDir = TString(JETHEALTH_DIR) + "/data/json/";
+  const TString jsonDir = TString(ANALYSIS_DIR) + "/data/json/";
   JetSelector js(JetSelector::System::Ion, (jsonDir + "jetid.json").Data(),
                  (jsonDir + VetoMapFile(year)).Data());
 

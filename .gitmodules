@@ -1,0 +1,3 @@
+[submodule "external/nsbsw"]
+	path = external/nsbsw
+	url = git@github.com:nsb-sw/nsbsw.git

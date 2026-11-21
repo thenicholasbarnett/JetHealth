@@ -1,5 +1,5 @@
 # Jet health: kinematics, PF composition and MC response from HiForests
-# (prompt vs rereco PbPb MC first).
+# (prompt vs rereco PbPb MC first). Built from nsb-sw/root-analysis.
 
 cmake_minimum_required(VERSION 3.10)
 
@@ -11,6 +11,11 @@ if(ANALYSIS_HOSTNAME MATCHES "lxplus" AND NOT DEFINED ENV{CMSSW_BASE})
     message(FATAL_ERROR
         "This looks like lxplus (${ANALYSIS_HOSTNAME}), but cmsenv is not active.\n"
         "HTCondor builds need CMSSW GCC + CMSSW ROOT -- run cmsenv first.")
+endif()
+
+if(NOT EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/external/nsbsw/io)
+    message(FATAL_ERROR
+        "external/nsbsw is empty -- run: git submodule update --init")
 endif()
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/CMSSWCompat.cmake)
@@ -37,17 +42,21 @@ set(CMAKE_BUILD_RPATH "${ROOT_LIBRARY_DIR}")
 # Shared library built from src/*.cxx. Vendored .cc files needing compilation
 # should ride in via thin .cxx wrappers in src/external/ so CMake and SCRAM
 # can share one glob -- header-only vendored deps need nothing here.
+# ANALYSIS_DIR = repo root, for reading tracked inputs from any working dir
 file(GLOB SOURCES CONFIGURE_DEPENDS src/*.cxx src/external/*.cxx)
 if(SOURCES)
-    add_library(jethealth SHARED ${SOURCES})
-    target_include_directories(jethealth PUBLIC include cfg external)
-    target_compile_definitions(jethealth PUBLIC STANDALONE JETHEALTH_DIR="${PROJECT_SOURCE_DIR}")
-    target_link_libraries(jethealth ${ROOT_LIBRARIES})
+    add_library(analysis SHARED ${SOURCES})
+    target_include_directories(analysis PUBLIC include external)
+    target_compile_definitions(analysis PUBLIC STANDALONE
+        ANALYSIS_DIR="${PROJECT_SOURCE_DIR}")
+    target_link_libraries(analysis ${ROOT_LIBRARIES})
 else()
     # header-only placeholder until src/ is populated
-    add_library(jethealth INTERFACE)
-    target_include_directories(jethealth INTERFACE include cfg external)
-    target_link_libraries(jethealth INTERFACE ${ROOT_LIBRARIES})
+    add_library(analysis INTERFACE)
+    target_include_directories(analysis INTERFACE include external)
+    target_compile_definitions(analysis INTERFACE
+        ANALYSIS_DIR="${PROJECT_SOURCE_DIR}")
+    target_link_libraries(analysis INTERFACE ${ROOT_LIBRARIES})
 endif()
 
 # build each entry-point in macros/ as a standalone executable
@@ -55,12 +64,7 @@ file(GLOB MACROS CONFIGURE_DEPENDS macros/*.C macros/*.cxx)
 foreach(macro ${MACROS})
     get_filename_component(name ${macro} NAME_WE)
     add_executable(${name} ${macro})
-    if(SOURCES)
-        target_link_libraries(${name} jethealth)
-    else()
-        target_include_directories(${name} PRIVATE include cfg external)
-        target_link_libraries(${name} ${ROOT_LIBRARIES})
-    endif()
+    target_link_libraries(${name} analysis)
 endforeach()
 
 # tests
@@ -69,12 +73,15 @@ file(GLOB TESTS CONFIGURE_DEPENDS tests/*.cxx)
 foreach(test ${TESTS})
     get_filename_component(name ${test} NAME_WE)
     add_executable(${name} ${test})
-    if(SOURCES)
-        target_link_libraries(${name} jethealth)
-    else()
-        target_include_directories(${name} PRIVATE include cfg external)
-        target_link_libraries(${name} ${ROOT_LIBRARIES})
-    endif()
+    target_link_libraries(${name} analysis)
     add_test(NAME ${name} COMMAND ${name})
+    set_tests_properties(${name} PROPERTIES WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
+endforeach()
+
+# interpreted tests: root -l -b -q on each tests/*.C, no build needed
+file(GLOB INTERP_TESTS CONFIGURE_DEPENDS tests/*.C)
+foreach(test ${INTERP_TESTS})
+    get_filename_component(name ${test} NAME_WE)
+    add_test(NAME ${name} COMMAND ${ROOT_BINDIR}/root -l -b -q ${test})
     set_tests_properties(${name} PROPERTIES WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
 endforeach()

@@ -2,7 +2,10 @@
 
 Jet health from HiForests: kinematics, PF composition and (MC) jet energy
 response as THnSparses. First use is comparing prompt vs rereco PbPb MC
-(2023 and 2024 DiJet pThat15). Started from `analysis-template`.
+(2023 and 2024 DiJet pThat15). Laid out like
+[nsb-sw/root-analysis](https://github.com/nsb-sw/root-analysis), with
+[nsbsw](https://github.com/nsb-sw/nsbsw) (plotting, fitting, io, HiForest
+names) as a submodule in `external/nsbsw`.
 
 Everything is in **raw pT** for now (no JECs applied), and each forest's
 `jtpt` corrections come from whatever GlobalTag it was made with, so `jtpt`
@@ -11,17 +14,27 @@ isn't comparable across releases anyway.
 ## Build
 
 ```sh
-git clone https://github.com/thenicholasbarnett/JetHealth.git && cd JetHealth   # private: needs a token or use the git@ URL with an ssh key
+git clone --recurse-submodules git@github.com:thenicholasbarnett/JetHealth.git && cd JetHealth
 cmsenv   # inside any CMSSW area, on lxplus
-mkdir build && cd build
-cmake ..
-cmake --build . -j
-ctest
+cmake -S . -B build
+cmake --build build -j
+ctest --test-dir build
 ```
 
-On lxplus run `cmsenv` first. Don't build with `-DCMAKE_BUILD_TYPE=Release`
-if you want `ctest` to mean anything (it defines `NDEBUG`, which drops the
-asserts).
+An existing clone needs `git pull && git submodule update --init` to pick up
+nsbsw. On lxplus run `cmsenv` first. `ctest` runs the compiled test and the
+same toy forest through `root -b -q`.
+
+## Compiled vs. interpreted
+
+Every macro runs both ways, from the repo root:
+
+- **Compiled** (condor, real processing): `./build/bin/runJetHealth ...`
+- **Interpreted**, no build needed:
+  `root -l -b -q 'macros/runJetHealth.C("forest.root", "out.root", 2024)'`.
+  It includes the `src/*.cxx` it uses, so it always runs the code on disk.
+  The plot macros only use headers, so editing a plot and rerunning
+  `root -l -b -q 'macros/plotPromptVsRereco.C(...)'` needs no rebuild.
 
 ## File lists
 
@@ -245,13 +258,15 @@ include/    ForestTrees.h (TTreeReader structs), Binning.h, JetHealthHists.h, Ru
             JetSelector.h (HIN-Jets)
 data/json/  jetid.json + 2023/2024 veto maps (HIN-Jets)
 data/centrality/ get_table.sh + HFtowers tables (<GT>.txt)
-src/        implementations, compiled into libjethealth
-            plotting/{PlotStyle,ResponseFits,Regions}.h, Colors.h
+            plotting/Regions.h (eta / centrality regions for the plots)
+src/        implementations, compiled into libanalysis
+external/nsbsw/ submodule: PlotStyle, Colors, ResponseFits, Ranges, Chain,
+            Leaves, HiForest tree names
 macros/     runJetHealth.C, plotPromptVsRereco.C, plotResponseFlavor.C
             (compiled binaries + interactive macros)
 condor/     submit.sh + run_job.sh
 lists/      make_lists.sh + the file lists it writes
 data/sample/ local test forests (not committed)
-tests/      TestJetHealth.cxx, toy forest through runJetHealth
-cmake/      CMSSWCompat.cmake + FindVdt.cmake from analysis-template
+tests/      ToyForest.h, TestJetHealth.cxx (compiled), interpretedJetHealth.C (root -b -q)
+cmake/      CMSSWCompat.cmake + FindVdt.cmake from root-analysis
 ```

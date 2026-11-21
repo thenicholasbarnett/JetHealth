@@ -4,6 +4,8 @@
 #include "TString.h"
 #include "Rtypes.h"
 
+#include "nsbsw/hin/Forest.h"
+
 // input: one forest .root or a file list. MC is detected from refpt in the
 // jet tree; MC adds pthat and the response sparse.
 // year: 2023 or 2024, picks the jet veto map
@@ -17,11 +19,12 @@
 // mismatchMax: MC, drop matched jets with raw pT > this x refpt, <= 0 off
 void runJetHealth(
     TString input, TString output, Int_t year,
-    TString jetTree = "akCs4PFJetAnalyzer/t", Long64_t maxEvents = -1,
+    TString jetTree = nsbsw::hin::tree::kJetsPbPb, Long64_t maxEvents = -1,
     TString filters =
         "pprimaryVertexFilter,pclusterCompatibilityFilter,pphfCoincFilter2Th4",
-    TString flavorBranch = "refparton_flavorForB", TString centTable = "auto",
-    Double_t spikeFactor = 1.5, bool spikeUnmatched = false,
-    Double_t unmatchedMax = 3.0, Double_t mismatchMax = 3.0);
+    TString flavorBranch = nsbsw::hin::kFlavorBranch,
+    TString centTable = "auto", Double_t spikeFactor = 1.5,
+    bool spikeUnmatched = false, Double_t unmatchedMax = 3.0,
+    Double_t mismatchMax = 3.0);
 
 #endif

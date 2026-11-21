@@ -1,63 +1,8 @@
 #include "ForestTrees.h"
 
-#include <fstream>
-#include <stdexcept>
-#include <string>
+#include "nsbsw/io/Leaves.h"
 
-std::vector<TString> ReadInputFiles(const TString &input) {
-  if (input.EndsWith(".root")) {
-    return {input};
-  }
-  std::ifstream in(input.Data());
-  if (!in) {
-    throw std::runtime_error(
-        Form("ERROR: cannot open file list %s", input.Data()));
-  }
-  std::vector<TString> files;
-  std::string line;
-  while (std::getline(in, line)) {
-    TString f(line.c_str());
-    f = f.Strip(TString::kBoth);
-    if (f.IsNull() || f.BeginsWith("#")) {
-      continue;
-    }
-    files.push_back(f);
-  }
-  if (files.empty()) {
-    throw std::runtime_error(Form("ERROR: no files in %s", input.Data()));
-  }
-  return files;
-}
-
-std::unique_ptr<TChain> OpenChain(const TString &treePath,
-                                  const std::vector<TString> &files) {
-  auto chain = std::make_unique<TChain>(treePath);
-  for (const TString &f : files) {
-    chain->Add(f);
-  }
-  if (chain->LoadTree(0) < 0) {
-    throw std::runtime_error(Form("ERROR: TTree '%s' not found in %s",
-                                  treePath.Data(), files.front().Data()));
-  }
-  return chain;
-}
-
-bool HasLeaf(TChain *t, const TString &name) {
-  return t->GetLeaf(name) != nullptr;
-}
-
-void RequireLeaf(TChain *t, const TString &name, const char *type) {
-  TLeaf *l = t->GetLeaf(name);
-  if (!l) {
-    throw std::runtime_error(Form("ERROR: branch '%s' not found in TTree '%s'",
-                                  name.Data(), t->GetName()));
-  }
-  if (TString(l->GetTypeName()) != type) {
-    throw std::runtime_error(
-        Form("ERROR: branch '%s' in TTree '%s' is %s, expected %s", name.Data(),
-             t->GetName(), l->GetTypeName(), type));
-  }
-}
+using nsbsw::io::RequireLeaf;
 
 void EventInfo::Check(TChain *t, bool isMC) {
   RequireLeaf(t, "vz", "Float_t");
