@@ -22,7 +22,8 @@ ctest --test-dir build
 ```
 
 An existing clone needs `git pull && git submodule update --init` to pick up
-nsbsw. On lxplus run `cmsenv` first. `ctest` runs the compiled test and the
+nsbsw (private, needs access to the `nsb-sw` org). After a later nsbsw bump,
+the same command moves the submodule to the new pin. On lxplus run `cmsenv` first. `ctest` runs the compiled test and the
 same toy forest through `root -b -q`.
 
 ## Compiled vs. interpreted
@@ -41,16 +42,16 @@ Every macro runs both ways, from the repo root:
 On lxplus:
 
 ```sh
-bash lists/make_lists.sh          # /eos/... paths
-bash lists/make_lists.sh xrootd   # root://eoscms.cern.ch//eos/... for condor
+bash data/lists/make_lists.sh          # /eos/... paths
+bash data/lists/make_lists.sh xrootd   # root://eoscms.cern.ch//eos/... for condor
 ```
 
-Writes `lists/MC_{prompt,rereco}_{2023PbPb,2024PbPb}.txt`. For one sample by
+Writes `data/lists/MC_{prompt,rereco}_{2023PbPb,2024PbPb}.txt`. For one sample by
 hand it's
 
 ```sh
 find /eos/cms/store/group/phys_heavyions/nbarnett/HiForest/MC/2026rereco/prompt/2024PbPb \
-    -name '*.root' -not -path '*/failed/*' | sort > lists/MC_prompt_2024PbPb.txt
+    -name '*.root' -not -path '*/failed/*' | sort > data/lists/MC_prompt_2024PbPb.txt
 ```
 
 `failed/` is where CRAB puts outputs of failed jobs.
@@ -61,7 +62,7 @@ gitignored).
 ## Running
 
 ```sh
-./build/bin/runJetHealth -input lists/MC_prompt_2024PbPb.txt -output out/MC_prompt_2024PbPb.root -year 2024
+./build/bin/runJetHealth -input data/lists/MC_prompt_2024PbPb.txt -output out/MC_prompt_2024PbPb.root -year 2024
 ```
 
 ```sh
@@ -102,16 +103,17 @@ Jet ID and veto maps come from HIN-Jets' `JetSelector` (v1.0, copied into
 
 The event veto uses **raw pT** for the 15 GeV threshold (no JECs yet). The
 stock forests cut at raw pT > 15 anyway, so every jet is a candidate.
-`data/json` is found through `JETHEALTH_DIR`, the source dir baked in at
-build time.
+`data/json` and `data/centrality` are found through `ANALYSIS_DIR`, the
+repo root baked in at build time (`"."` in interpreted runs, so run those
+from the repo root).
 
 ## Condor
 
 On lxplus, after building with `cmsenv` active:
 
 ```sh
-bash lists/make_lists.sh xrootd
-bash condor/submit.sh lists/MC_prompt_2024PbPb.txt 2024 /eos/cms/store/group/phys_heavyions/nbarnett/JetHealth
+bash data/lists/make_lists.sh xrootd
+bash condor/submit.sh data/lists/MC_prompt_2024PbPb.txt 2024 /eos/cms/store/group/phys_heavyions/nbarnett/JetHealth
 ```
 
 `submit.sh LIST YEAR OUTDIR [NFILES] [-n]` splits the list into `NFILES`
@@ -254,19 +256,19 @@ fractions. Binning is in `include/Binning.h`.
 ## Layout
 
 ```
-include/    ForestTrees.h (TTreeReader structs), Binning.h, JetHealthHists.h, RunJetHealth.h,
-            JetSelector.h (HIN-Jets)
-data/json/  jetid.json + 2023/2024 veto maps (HIN-Jets)
+include/        ForestTrees.h (TTreeReader structs), Binning.h, Centrality.h,
+                JetHealthHists.h, RunJetHealth.h, JetSelector.h (HIN-Jets copy),
+                plotting/Regions.h (eta / centrality regions for the plots)
+src/            implementations, compiled into libanalysis
+macros/         runJetHealth.C, plotPromptVsRereco.C, plotResponseFlavor.C
+                (compiled binaries + interactive macros)
+external/nsbsw/ submodule: plotting (PlotStyle, Colors, Ranges), fitting
+                (GaussFits), io (Chain, Leaves), hin (HiForest tree names)
+data/json/      jetid.json + 2023/2024 veto maps (HIN-Jets)
 data/centrality/ get_table.sh + HFtowers tables (<GT>.txt)
-            plotting/Regions.h (eta / centrality regions for the plots)
-src/        implementations, compiled into libanalysis
-external/nsbsw/ submodule: PlotStyle, Colors, ResponseFits, Ranges, Chain,
-            Leaves, HiForest tree names
-macros/     runJetHealth.C, plotPromptVsRereco.C, plotResponseFlavor.C
-            (compiled binaries + interactive macros)
-condor/     submit.sh + run_job.sh
-lists/      make_lists.sh + the file lists it writes
-data/sample/ local test forests (not committed)
-tests/      ToyForest.h, TestJetHealth.cxx (compiled), interpretedJetHealth.C (root -b -q)
-cmake/      CMSSWCompat.cmake + FindVdt.cmake from root-analysis
+data/lists/     make_lists.sh + the file lists it writes
+data/sample/    local test forests (not committed)
+condor/         submit.sh + run_job.sh, batch_hadd.sh + draw_bar.sh
+tests/          ToyForest.h, TestJetHealth.cxx (compiled), interpretedJetHealth.C (root -b -q)
+cmake/          CMSSWCompat.cmake + FindVdt.cmake from root-analysis
 ```

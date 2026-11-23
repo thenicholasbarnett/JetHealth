@@ -3,7 +3,7 @@
 # cmsenv + building in build/
 #
 # usage: bash condor/submit.sh LIST YEAR OUTDIR [NFILES] [-n]
-#   LIST    file list (lists/make_lists.sh xrootd)
+#   LIST    file list (data/lists/make_lists.sh xrootd)
 #   YEAR    2023 or 2024 (veto map)
 #   OUTDIR  outputs go to OUTDIR/<list name>/<timestamp>/output_N.root
 #   NFILES  forests per job, default 2

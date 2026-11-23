@@ -17,7 +17,7 @@
 //   dist/      q + g, quark, gluon responses (q and g as fractions of q + g)
 //              with the double Gaussian on q + g (and its two components)
 //              and single Gaussians on q and g, all over each hist's trunc95
-//              window (nsbsw/fitting/ResponseFits.h), a few pT^gen bins
+//              window (nsbsw/fitting/GaussFits.h), a few pT^gen bins
 //   mean/      component means vs pT^gen: double Gaussian narrow / wide,
 //              quark / gluon
 //   width/     component sigma / mean vs pT^gen
@@ -48,7 +48,7 @@ R__ADD_INCLUDE_PATH(external)
 #include "nsbsw/plotting/Colors.h"
 #include "nsbsw/plotting/PlotStyle.h"
 #include "plotting/Regions.h"
-#include "nsbsw/fitting/ResponseFits.h"
+#include "nsbsw/fitting/GaussFits.h"
 
 #include <algorithm>
 #include <iostream>
@@ -166,16 +166,16 @@ TF1 *GausCurve(const TString &name, double amp, double mean, double sigma,
 
 struct FlavorFits {
   DoubleGaussFit dg;
-  RespFit q, g;
+  GaussFit q, g;
   double quarkFrac = 0;
 };
 
 // fits on the q + g normalized hists, so the curves sit on the drawn hists
 FlavorFits FitAll(TH1D *n[kNKind]) {
   FlavorFits f;
-  f.dg = FitResponseDoubleGauss(n[kQG]);
-  f.q = FitResponseTruncGauss(n[kQ]);
-  f.g = FitResponseTruncGauss(n[kG]);
+  f.dg = FitTruncDoubleGauss(n[kQG]);
+  f.q = FitTruncGauss(n[kQ]);
+  f.g = FitTruncGauss(n[kG]);
   f.quarkFrac = SumW(n[kQ]) / SumW(n[kQG]);
   return f;
 }
@@ -244,9 +244,9 @@ void DrawDist(const TString &name, TH1D *const h[kNKind],
                      "l");
     }
   }
-  const RespFit *qg[2] = {&f.q, &f.g};
+  const GaussFit *qg[2] = {&f.q, &f.g};
   for (int k = 0; k < 2; k++) {
-    const RespFit &r = *qg[k];
+    const GaussFit &r = *qg[k];
     if (!r.ok) {
       continue;
     }
@@ -396,11 +396,11 @@ void plotResponseFlavor(TString input, TString label, TString sample,
         }
         if (f.q.ok) {
           AddPoint(mQ, x, f.q.mean, f.q.meanErr);
-          AddPoint(wQ, x, f.q.Jer(), f.q.JerErr());
+          AddPoint(wQ, x, f.q.Resolution(), f.q.ResolutionErr());
         }
         if (f.g.ok) {
           AddPoint(mG, x, f.g.mean, f.g.meanErr);
-          AddPoint(wG, x, f.g.Jer(), f.g.JerErr());
+          AddPoint(wG, x, f.g.Resolution(), f.g.ResolutionErr());
         }
         if (SumW(n[kQG]) > 0) {
           AddPoint(fQ, x, f.quarkFrac, 0);

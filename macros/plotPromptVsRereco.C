@@ -23,7 +23,7 @@
 //   <label>/pf_dist/   PF fraction distributions, unit area, two raw pT ranges
 // each also as a 2 row x 3 column centrality grid in <quantity>/grid/
 // JES = mean, JER = sigma / mean of a Gaussian fit to the response core
-// (gauss) or of the double Gaussian mixture (dgauss), nsbsw/fitting/ResponseFits.h
+// (gauss) or of the double Gaussian mixture (dgauss), nsbsw/fitting/GaussFits.h
 
 #ifdef __CLING__
 // interpreted: no build needed, headers only
@@ -51,7 +51,7 @@ R__ADD_INCLUDE_PATH(external)
 #include "nsbsw/plotting/PlotStyle.h"
 #include "nsbsw/plotting/Ranges.h"
 #include "plotting/Regions.h"
-#include "nsbsw/fitting/ResponseFits.h"
+#include "nsbsw/fitting/GaussFits.h"
 
 #include <algorithm>
 #include <iostream>
@@ -551,9 +551,9 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
           jes[s] = new TGraphErrors();
           jer[s] = new TGraphErrors();
           for (int p = 0; p < nGen; p++) {
-            const RespFit f =
-                fit == "dgauss" ? FitResponseDoubleGauss(h[s].resp[e][c][p]).mix
-                                : FitResponseCore(h[s].resp[e][c][p]);
+            const GaussFit f =
+                fit == "dgauss" ? FitTruncDoubleGauss(h[s].resp[e][c][p]).mix
+                                : FitIterGauss(h[s].resp[e][c][p]);
             if (!f.ok) {
               continue;
             }
@@ -561,8 +561,8 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
             const int n = jes[s]->GetN();
             jes[s]->SetPoint(n, x, f.mean);
             jes[s]->SetPointError(n, 0, f.meanErr);
-            jer[s]->SetPoint(n, x, f.Jer());
-            jer[s]->SetPointError(n, 0, f.JerErr());
+            jer[s]->SetPoint(n, x, f.Resolution());
+            jer[s]->SetPointError(n, 0, f.ResolutionErr());
           }
         }
         std::vector<TString> fitInfo = info(c);
