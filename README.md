@@ -44,13 +44,15 @@ Every macro runs both ways, from the repo root:
 On lxplus:
 
 ```sh
-bash data/lists/make_lists.sh          # /eos/... paths
-bash data/lists/make_lists.sh xrootd   # root://eoscms.cern.ch//eos/... for condor
+hf=/eos/cms/store/group/phys_heavyions/nbarnett/HiForest
+bash data/lists/make_lists.sh ${hf}/MC/2026rereco MC            # /eos/... paths
+bash data/lists/make_lists.sh ${hf}/DATA/2026rereco DATA xrootd # root://eoscms.cern.ch//eos/... for condor
 ```
 
-Writes `data/lists/MC_{prompt,rereco}_{2023PbPb,2024PbPb}.txt` and
-`data/lists/DATA_{prompt,rereco_promptGT,rereco_offlineGT}_{2023PbPb,2024PbPb}.txt`,
-skipping samples with no forest directory yet. For one sample by
+`make_lists.sh BASE NAME [xrootd]` writes `data/lists/NAME_<version>_<system>.txt`
+for every `BASE/<version>/<system>/` directory, e.g.
+`MC_{prompt,rereco}_{2023PbPb,2024PbPb}.txt` and
+`DATA_{prompt,rereco_promptGT,rereco_offlineGT}_{2023PbPb,2024PbPb}.txt`. For one sample by
 hand it's
 
 ```sh
@@ -117,7 +119,7 @@ from the repo root).
 On lxplus, after building with `cmsenv` active:
 
 ```sh
-bash data/lists/make_lists.sh xrootd
+bash data/lists/make_lists.sh /eos/cms/store/group/phys_heavyions/nbarnett/HiForest/MC/2026rereco MC xrootd
 bash condor/submit.sh data/lists/MC_prompt_2024PbPb.txt 2024 /eos/cms/store/group/phys_heavyions/nbarnett/JetHealth
 ```
 
