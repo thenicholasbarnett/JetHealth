@@ -27,6 +27,7 @@ namespace {
 
 constexpr Float_t vzMax = 15.0;
 constexpr Float_t absEtaMax = 5.2;
+const char *kMinBiasTrigger = "HLT_HIMinimumBiasHF1ANDZDC1nOR";
 
 void ReadEntry(TTreeReader &r, Long64_t i) {
   if (r.SetEntry(i) != TTreeReader::kEntryValid) {
@@ -76,10 +77,35 @@ TString VetoMapFile(Int_t year) {
       Form("ERROR: no veto map for year %d, expected 2023 or 2024", year));
 }
 
-// prompt GlobalTag's HFtowers table per year
-TString DefaultCentTable(Int_t year) {
-  const char *gt = year == 2023 ? "132X_mcRun3_2023_realistic_HI_v10"
-                                : "141X_mcRun3_2024_realistic_HI_v11";
+// HLT path in the HLT tree: exact name, or name_vN for any N
+TString ResolveTrigger(TChain *t, const TString &name) {
+  if (io::HasLeaf(t, name)) {
+    return name;
+  }
+  std::vector<TString> found;
+  for (TObject *b : *t->GetListOfBranches()) {
+    TString n = b->GetName();
+    if (n.BeginsWith(name + "_v") &&
+        TString(n(name.Length() + 2, n.Length())).IsDigit()) {
+      found.push_back(n);
+    }
+  }
+  if (found.size() != 1) {
+    throw std::runtime_error(Form("ERROR: %zu HLT branches match %s_vN in %s",
+                                  found.size(), name.Data(), t->GetName()));
+  }
+  return found.front();
+}
+
+// prompt GlobalTag's HFtowers table per year, MC or data
+TString DefaultCentTable(Int_t year, bool isMC) {
+  const char *gt = nullptr;
+  if (isMC) {
+    gt = year == 2023 ? "132X_mcRun3_2023_realistic_HI_v10"
+                      : "141X_mcRun3_2024_realistic_HI_v11";
+  } else {
+    gt = year == 2023 ? "132X_dataRun3_Prompt_v7" : "141X_dataRun3_Prompt_v3";
+  }
   return Form("%s/data/centrality/%s.txt", ANALYSIS_DIR, gt);
 }
 
@@ -88,7 +114,8 @@ TString DefaultCentTable(Int_t year) {
 void runJetHealth(TString input, TString output, Int_t year, TString jetTree,
                   Long64_t maxEvents, TString filters, TString flavorBranch,
                   TString centTable, Double_t spikeFactor, bool spikeUnmatched,
-                  Double_t unmatchedMax, Double_t mismatchMax) {
+                  Double_t unmatchedMax, Double_t mismatchMax,
+                  TString trigger) {
   const std::vector<TString> files = io::ReadInputFiles(input);
   const std::vector<TString> filterNames = SplitComma(filters);
 
@@ -97,6 +124,17 @@ void runJetHealth(TString input, TString output, Int_t year, TString jetTree,
   auto jetChain = io::OpenChain(jetTree, files);
 
   const bool isMC = io::HasLeaf(jetChain.get(), "refpt");
+
+  // "auto" = MB in data, off in MC
+  if (trigger == "auto") {
+    trigger = isMC ? "none" : kMinBiasTrigger;
+  }
+  std::unique_ptr<TChain> hltChain;
+  if (trigger != "none") {
+    hltChain = io::OpenChain(hin::tree::kHlt, files);
+    trigger = ResolveTrigger(hltChain.get(), trigger);
+    io::RequireLeaf(hltChain.get(), trigger, "Int_t");
+  }
 
   EventInfo::Check(evtChain.get(), isMC);
   EventFilters::Check(skimChain.get(), filterNames);
@@ -108,6 +146,12 @@ void runJetHealth(TString input, TString output, Int_t year, TString jetTree,
   EventInfo evt(evtR, isMC);
   EventFilters fltr(skimR, filterNames);
   RecoJets jt(jetR, isMC, flavorBranch);
+  std::unique_ptr<TTreeReader> hltR;
+  std::unique_ptr<TTreeReaderValue<Int_t>> trig;
+  if (hltChain) {
+    hltR = std::make_unique<TTreeReader>(hltChain.get());
+    trig = std::make_unique<TTreeReaderValue<Int_t>>(*hltR, trigger);
+  }
 
   const TString jsonDir = TString(ANALYSIS_DIR) + "/data/json/";
   JetSelector js(JetSelector::System::Ion, (jsonDir + "jetid.json").Data(),
@@ -115,7 +159,7 @@ void runJetHealth(TString input, TString output, Int_t year, TString jetTree,
 
   // centrality: "forest" = forest hiBin, "auto" = year default if present
   if (centTable == "auto") {
-    centTable = DefaultCentTable(year);
+    centTable = DefaultCentTable(year, isMC);
     if (gSystem->AccessPathName(centTable)) {
       std::cout << "runJetHealth: WARNING no " << centTable
                 << ", using the forest hiBin\n";
@@ -158,13 +202,21 @@ void runJetHealth(TString input, TString output, Int_t year, TString jetTree,
   }
 
   BinningStruct bins;
-  JetHealthHists hists(bins, filterNames, isMC);
+  // hfilters bins: trigger (if on), then the skim filters
+  const Int_t trigOff = trig ? 1 : 0;
+  std::vector<TString> cutNames = filterNames;
+  if (trig) {
+    cutNames.insert(cutNames.begin(), trigger);
+  }
+  const Int_t nCut = (Int_t)cutNames.size();
+  JetHealthHists hists(bins, cutNames, isMC);
 
   const Long64_t nEntries = evtChain->GetEntries();
   if (skimChain->GetEntries() != nEntries ||
-      jetChain->GetEntries() != nEntries) {
+      jetChain->GetEntries() != nEntries ||
+      (hltChain && hltChain->GetEntries() != nEntries)) {
     throw std::runtime_error(
-        "ERROR: HiTree, skim and jet trees have different entries");
+        "ERROR: HiTree, skim, HLT and jet trees have different entries");
   }
   const Long64_t nLoop =
       (maxEvents < 0) ? nEntries : std::min(maxEvents, nEntries);
@@ -174,7 +226,7 @@ void runJetHealth(TString input, TString output, Int_t year, TString jetTree,
             << " events, " << (isMC ? "MC" : "data") << ", " << jetTree
             << ", GT " << gt << ", veto map " << js.VetoMapTag()
             << ", centrality " << (cent ? centTable : TString("forest hiBin"))
-            << "\n";
+            << ", trigger " << trigger << "\n";
 
   Long64_t nPass = 0;
   for (Long64_t i = 0; i < nLoop; i++) {
@@ -190,12 +242,20 @@ void runJetHealth(TString input, TString output, Int_t year, TString jetTree,
       continue;
     }
 
+    if (trig) {
+      ReadEntry(*hltR, i);
+      if (**trig != 1) {
+        continue;
+      }
+      hists.filters->Fill(0., w);
+    }
+
     // skim filters
     ReadEntry(skimR, i);
     bool pass = true;
     for (size_t k = 0; k < fltr.flags.size(); k++) {
       if (**fltr.flags[k] == 1) {
-        hists.filters->Fill(k, w);
+        hists.filters->Fill(trigOff + k, w);
       } else {
         pass = false;
       }
@@ -203,7 +263,7 @@ void runJetHealth(TString input, TString output, Int_t year, TString jetTree,
     if (!pass) {
       continue;
     }
-    hists.filters->Fill(fltr.flags.size(), w);
+    hists.filters->Fill(nCut, w);
 
     // JME event veto on raw pT, all jets
     ReadEntry(jetR, i);
@@ -217,7 +277,7 @@ void runJetHealth(TString input, TString output, Int_t year, TString jetTree,
     if (vetoed) {
       continue;
     }
-    hists.filters->Fill(fltr.flags.size() + 1, w);
+    hists.filters->Fill(nCut + 1, w);
 
     const Int_t forestHiBin = *evt.hiBin;
     const Int_t hiBin = cent ? cent->Bin(*evt.hiHF) : forestHiBin;
@@ -325,6 +385,7 @@ void runJetHealth(TString input, TString output, Int_t year, TString jetTree,
   TNamed("GlobalTag", gt.Data()).Write();
   TNamed("jetTree", jetTree.Data()).Write();
   TNamed("filters", filters.Data()).Write();
+  TNamed("trigger", trigger.Data()).Write();
   TNamed("centrality", cent ? centTable.Data() : "forest hiBin").Write();
   if (isMC) {
     TNamed("spikeCut",

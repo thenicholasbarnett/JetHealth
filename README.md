@@ -2,7 +2,9 @@
 
 Jet health from HiForests: kinematics, PF composition and (MC) jet energy
 response as THnSparses. First use is comparing prompt vs rereco PbPb MC
-(2023 and 2024 DiJet pThat15). Laid out like
+(2023 and 2024 DiJet pThat15), then PbPb data (2023A / 2024B
+HIPhysicsRawPrime0: prompt, rereco with the prompt GT, rereco with the
+offline GT). Laid out like
 [nsb-sw/root-analysis](https://github.com/nsb-sw/root-analysis), with
 [nsbsw](https://github.com/nsb-sw/nsbsw) (plotting, fitting, io, HiForest
 names) as a submodule in `external/nsbsw`.
@@ -46,7 +48,9 @@ bash data/lists/make_lists.sh          # /eos/... paths
 bash data/lists/make_lists.sh xrootd   # root://eoscms.cern.ch//eos/... for condor
 ```
 
-Writes `data/lists/MC_{prompt,rereco}_{2023PbPb,2024PbPb}.txt`. For one sample by
+Writes `data/lists/MC_{prompt,rereco}_{2023PbPb,2024PbPb}.txt` and
+`data/lists/DATA_{prompt,rereco_promptGT,rereco_offlineGT}_{2023PbPb,2024PbPb}.txt`,
+skipping samples with no forest directory yet. For one sample by
 hand it's
 
 ```sh
@@ -83,11 +87,12 @@ root -l -b -q 'macros/runJetHealth.C("forest.root", "out.root", 2024)'
 | `-spikeunmatched` | `0` | `1` also drops an unmatched leading jet > factor x pthat |
 | `-unmatchedmax` | `3` | MC: drop unmatched jets with raw pT > this x pthat, `0` = off |
 | `-mismatchmax` | `3` | MC: drop matched jets with raw pT > this x refpt, `0` = off |
+| `-trigger` | `auto` | HLT path required (any `_vN`): `auto` = `HLT_HIMinimumBiasHF1ANDZDC1nOR` in data, off in MC; `none` = off |
 
 MC is detected from `refpt` in the jet tree. MC fills are weighted by
 `weight`.
 
-Event selection: `|vz| < 15`, the skim filters, then the JME Run 3 event
+Event selection: `|vz| < 15`, the trigger (data), the skim filters, then the JME Run 3 event
 veto (any jet with pT > 15, passing ID, CEF + NEF < 0.9, in a vetoed region
 kills the event). Jets: `|eta| < 5.2` and outside the veto map. No jet ID
 on the filled jets, so the PF fractions aren't sculpted by it.
@@ -221,7 +226,9 @@ forests use the 2025 table). `runJetHealth` can redo the lookup from `hiHF`
 with one table, same as CMSSW's `CentralityBinProducer`:
 
 - `-centtable auto` (default): `data/centrality/<prompt GT of -year>.txt`
-  if it's there, else the forest's `hiBin` (with a warning)
+  (prompt MC GT for MC, prompt data GT for data, so all three data versions
+  of a year share a table) if it's there, else the forest's `hiBin` (with a
+  warning)
 - `-centtable forest`: the forest's `hiBin`
 - `-centtable table.txt`: that table
 
@@ -231,7 +238,12 @@ from the conditions DB:
 ```sh
 bash data/centrality/get_table.sh 132X_mcRun3_2023_realistic_HI_v10
 bash data/centrality/get_table.sh 141X_mcRun3_2024_realistic_HI_v11
+bash data/centrality/get_table.sh 132X_dataRun3_Prompt_v7 375300
+bash data/centrality/get_table.sh 141X_dataRun3_Prompt_v3 388784
 ```
+
+Data tags can have several IOVs: the second argument picks the one covering
+that run (the script lists them all).
 
 `hhiBin_diff` (used - forest `hiBin`) checks it: all at 0 for a prompt
 forest with its own GT's table. `info/centrality` says what was used.

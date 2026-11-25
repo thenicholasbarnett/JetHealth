@@ -12,11 +12,13 @@
 // filters: comma-separated skimanalysis branches, ANDed
 // centTable: HFtowers table file to recompute the centrality bin from hiHF,
 //   "forest" = the forest's hiBin, "auto" = data/centrality/<prompt GT>.txt
-//   for the year if it's there, else the forest's hiBin
+//   for the year and MC / data if it's there, else the forest's hiBin
 // spikeFactor: MC pthat spike cut factor (DiJetJERC), <= 0 = off;
 //   spikeUnmatched also drops an unmatched leading jet > factor x pthat
 // unmatchedMax: MC, drop unmatched jets with raw pT > this x pthat, <= 0 off
 // mismatchMax: MC, drop matched jets with raw pT > this x refpt, <= 0 off
+// trigger: hltanalysis path, required == 1, any _vN if no version given;
+//   "auto" = HLT_HIMinimumBiasHF1ANDZDC1nOR in data, none in MC; "none" = off
 void runJetHealth(
     TString input, TString output, Int_t year,
     TString jetTree = nsbsw::hin::tree::kJetsPbPb, Long64_t maxEvents = -1,
@@ -25,6 +27,6 @@ void runJetHealth(
     TString flavorBranch = nsbsw::hin::kFlavorBranch,
     TString centTable = "auto", Double_t spikeFactor = 1.5,
     bool spikeUnmatched = false, Double_t unmatchedMax = 3.0,
-    Double_t mismatchMax = 3.0);
+    Double_t mismatchMax = 3.0, TString trigger = "auto");
 
 #endif
