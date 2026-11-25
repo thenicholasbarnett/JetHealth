@@ -17,7 +17,8 @@
 //   "2024PbPb")'
 //
 // runJetHealth outputs, prompt (black) vs one or more rereco (blue, ..., red),
-// each / prompt below. MC or data; data has no response, JES or JER.
+// each / prompt below (any first sample works, e.g. 2023 vs 2024: the ratio
+// label is the first -names entry). MC or data; data has no response, JES or JER.
 // Per |eta^reco| region and centrality class:
 //   <label>/rawpt/     raw pT per event
 //   <label>/rawpt_counts/  raw pT, not normalized (weighted in MC)
@@ -47,6 +48,7 @@ R__ADD_INCLUDE_PATH(external)
 #include "TLine.h"
 #include "TMath.h"
 #include "TNamed.h"
+#include "TPRegexp.h"
 #include "TObjArray.h"
 #include "TObjString.h"
 #include "TString.h"
@@ -241,6 +243,15 @@ SampleHists ReadSample(const TString &path, int s) {
   return out;
 }
 
+// "/ <first sample>", first word only for long names ("2023 rereco offline
+// GT" -> "/ 2023") so it fits the ratio axis
+TString RatioTitle(const TString &first) {
+  if (first.Length() <= 12 || !first.Contains(" ")) {
+    return "/ " + first;
+  }
+  return "/ " + first(0, first.First(' '));
+}
+
 // all samples' hists on top, each / prompt below, into cv's pads
 bool DrawHistPanel(TwoPad &cv, const TString &name,
                    const std::vector<TH1D *> &hIn,
@@ -314,7 +325,7 @@ bool DrawHistPanel(TwoPad &cv, const TString &name,
   }
   const RatioRange rr = GetRatioRange(pts);
   cv.ratio->SetLogy(rr.log);
-  TuneRatio(r[0], xTitle, "/ prompt", rr.lo, rr.hi);
+  TuneRatio(r[0], xTitle, RatioTitle(names[0]), rr.lo, rr.hi);
   if (rr.log) {
     r[0]->GetYaxis()->SetMoreLogLabels();
     r[0]->GetYaxis()->SetNoExponent();
@@ -439,7 +450,7 @@ bool DrawGraphPanel(TwoPad &cv, const TString &name,
   cv.ratio->SetGridy();
   TH1D *rFrame = new TH1D(name + "_rframe", "", 1, xLo, xHi);
   rFrame->SetDirectory(nullptr);
-  TuneRatio(rFrame, xTitle, "/ prompt", rr.lo, rr.hi);
+  TuneRatio(rFrame, xTitle, RatioTitle(names[0]), rr.lo, rr.hi);
   if (rr.log) {
     rFrame->GetYaxis()->SetMoreLogLabels();
     rFrame->GetYaxis()->SetNoExponent();
@@ -542,23 +553,38 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
     if (h[s].isMC != isMC) {
       throw std::invalid_argument("ERROR: MC and data outputs mixed");
     }
-    if (h[s].trigger != h[kPrompt].trigger) {
-      std::cout << "plotPromptVsRereco: WARNING trigger " << h[s].trigger
-                << " in " << files[s] << ", " << h[kPrompt].trigger
-                << " in the prompt\n";
-    }
   }
-  const TString trigger =
-      h[kPrompt].trigger == "" || h[kPrompt].trigger == "none"
-          ? TString("no trigger selection")
-          : h[kPrompt].trigger;
+  // same path in another menu (_v1 vs _v4) -> the name without _vN
+  auto noVersion = [](TString t) {
+    TPRegexp("_v[0-9]+$").Substitute(t, "");
+    return t;
+  };
+  TString trigger = h[kPrompt].trigger;
+  for (int s = 1; s < ns; s++) {
+    if (h[s].trigger == trigger) {
+      continue;
+    }
+    if (noVersion(h[s].trigger) == noVersion(trigger)) {
+      trigger = noVersion(trigger);
+      continue;
+    }
+    std::cout << "plotPromptVsRereco: WARNING trigger " << h[s].trigger
+              << " in " << files[s] << ", " << h[kPrompt].trigger
+              << " in the prompt\n";
+  }
+  if (trigger == "" || trigger == "none") {
+    trigger = "no trigger selection";
+  }
   if (outDir.IsNull()) {
     outDir = "plots";
   }
   outDir += "/" + label;
-  // "2024PbPb" -> "2024 PbPb (5.36 TeV)"
+  // "2024PbPb" -> "2024 PbPb (5.36 TeV)", other labels (e.g. a 2023 vs 2024
+  // comparison) -> "PbPb (5.36 TeV)"
   const TString right =
-      TString(label).ReplaceAll("PbPb", " PbPb") + " (5.36 TeV)";
+      TPRegexp("^[0-9]{4}PbPb$").MatchB(label)
+          ? TString(label).ReplaceAll("PbPb", " PbPb") + " (5.36 TeV)"
+          : TString("PbPb (5.36 TeV)");
 
   const auto &etas = EtaRegions();
   const auto &cents = CentRegions();
