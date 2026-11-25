@@ -97,14 +97,13 @@ TString ResolveTrigger(TChain *t, const TString &name) {
   return found.front();
 }
 
-// prompt GlobalTag's HFtowers table per year, MC or data
+// HFtowers table: MC from the year's prompt GT, data from the offline GT
+// (Run3v1302x04, both years; the 2024 prompt GT has a 2015 express table)
 TString DefaultCentTable(Int_t year, bool isMC) {
-  const char *gt = nullptr;
+  const char *gt = "170X_dataRun3_v3";
   if (isMC) {
     gt = year == 2023 ? "132X_mcRun3_2023_realistic_HI_v10"
                       : "141X_mcRun3_2024_realistic_HI_v11";
-  } else {
-    gt = year == 2023 ? "132X_dataRun3_Prompt_v7" : "141X_dataRun3_Prompt_v3";
   }
   return Form("%s/data/centrality/%s.txt", ANALYSIS_DIR, gt);
 }

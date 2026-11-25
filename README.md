@@ -227,10 +227,13 @@ forests from different GTs bin the same `hiHF` differently (the rereco
 forests use the 2025 table). `runJetHealth` can redo the lookup from `hiHF`
 with one table, same as CMSSW's `CentralityBinProducer`:
 
-- `-centtable auto` (default): `data/centrality/<prompt GT of -year>.txt`
-  (prompt MC GT for MC, prompt data GT for data, so all three data versions
-  of a year share a table) if it's there, else the forest's `hiBin` (with a
-  warning)
+- `-centtable auto` (default): `data/centrality/<GT>.txt` if it's there,
+  else the forest's `hiBin` (with a warning). MC: the prompt MC GT of
+  `-year`. Data: `170X_dataRun3_v3` for both years, the Run 3 offline table
+  (`..._Run3v1302x04_Nominal_Offline`, same as the 2023 prompt GT's), so all
+  data versions share a table. The 2024 prompt GT (`141X_dataRun3_Prompt_v3`)
+  carries `CentralityTable_HFtowers200_v0_express`, last IOV from 2015, so
+  2024 prompt forests' `hiBin` is off
 - `-centtable forest`: the forest's `hiBin`
 - `-centtable table.txt`: that table
 
@@ -240,8 +243,7 @@ from the conditions DB:
 ```sh
 bash data/centrality/get_table.sh 132X_mcRun3_2023_realistic_HI_v10
 bash data/centrality/get_table.sh 141X_mcRun3_2024_realistic_HI_v11
-bash data/centrality/get_table.sh 132X_dataRun3_Prompt_v7 375300
-bash data/centrality/get_table.sh 141X_dataRun3_Prompt_v3 388784
+bash data/centrality/get_table.sh 170X_dataRun3_v3 388784
 ```
 
 Data tags can have several IOVs: the second argument picks the one covering

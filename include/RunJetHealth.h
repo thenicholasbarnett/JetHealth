@@ -11,8 +11,9 @@
 // year: 2023 or 2024, picks the jet veto map
 // filters: comma-separated skimanalysis branches, ANDed
 // centTable: HFtowers table file to recompute the centrality bin from hiHF,
-//   "forest" = the forest's hiBin, "auto" = data/centrality/<prompt GT>.txt
-//   for the year and MC / data if it's there, else the forest's hiBin
+//   "forest" = the forest's hiBin, "auto" = data/centrality/<GT>.txt if it's
+//   there (MC: the year's prompt GT, data: 170X_dataRun3_v3), else the
+//   forest's hiBin
 // spikeFactor: MC pthat spike cut factor (DiJetJERC), <= 0 = off;
 //   spikeUnmatched also drops an unmatched leading jet > factor x pthat
 // unmatchedMax: MC, drop unmatched jets with raw pT > this x pthat, <= 0 off
