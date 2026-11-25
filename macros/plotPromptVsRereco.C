@@ -8,7 +8,8 @@
 //   #   legend (default prompt, rereco[ 1, 2, ...])
 //   # -output dir (default plots)
 //   # -fit gauss|dgauss (JES / JER, default gauss)
-//   # -only rawpt,response,jes,pf (default all; jes makes JES and JER)
+//   # -only rawpt,rawpt_counts,response,jes,pf (default all; jes makes JES
+//   #   and JER)
 //
 // Interpreted:
 //
@@ -19,6 +20,7 @@
 // each / prompt below. MC or data; data has no response, JES or JER.
 // Per |eta^reco| region and centrality class:
 //   <label>/rawpt/     raw pT per event
+//   <label>/rawpt_counts/  raw pT, not normalized (weighted in MC)
 //   <label>/response/  raw pT / pT^gen for a few pT^gen bins, unit area
 //   <label>/jes[_dgauss]/  JES vs pT^gen
 //   <label>/jer[_dgauss]/  JER vs pT^gen
@@ -567,7 +569,7 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
   // 2 rows x 3 columns: inclusive, 0-10, 10-30 / 30-50, 50-70, 70-90
   const int nCol = 3, nRow = 2;
 
-  std::vector<TString> dirs = {"rawpt", "pf_mean", "pf_dist"};
+  std::vector<TString> dirs = {"rawpt", "rawpt_counts", "pf_mean", "pf_dist"};
   if (isMC) {
     dirs.insert(dirs.end(), {"response", "jes" + fitTag, "jer" + fitTag});
   }
@@ -588,23 +590,31 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
       return InfoLines(etas[e], cents[c], isMC, trigger);
     };
 
-    // raw pT per event
-    if (want("rawpt")) {
-      Out o = newOut("rawpt", Form("rawpt_%s_%s", label.Data(), ek.Data()));
+    // raw pT per event, and unnormalized (rawpt_counts)
+    for (bool perEvt : {true, false}) {
+      const TString d = perEvt ? "rawpt" : "rawpt_counts";
+      if (!want(d)) {
+        continue;
+      }
+      Out o = newOut(d, Form("%s_%s_%s", d.Data(), label.Data(), ek.Data()));
       for (size_t c = 0; c < cents.size(); c++) {
         std::vector<TH1D *> pt(ns);
         for (int s = 0; s < ns; s++) {
           pt[s] = (TH1D *)h[s].rawpt[e][c]->Clone(
-              Form("%s_pt_n", h[s].rawpt[e][c]->GetName()));
+              Form("%s_pt_%s", h[s].rawpt[e][c]->GetName(), d.Data()));
           pt[s]->SetDirectory(nullptr);
-          if (h[s].nEvents > 0) {
+          if (!perEvt) {
+            pt[s]->Scale(1.0, "width");
+          } else if (h[s].nEvents > 0) {
             pt[s]->Scale(1.0 / h[s].nEvents, "width");
           }
         }
+        const char *yTitle = perEvt ? "1/N_{evt} dN/dp_{T}^{raw} [GeV^{-1}]"
+                                    : "dN/dp_{T}^{raw} [GeV^{-1}]";
         DrawBoth(o, cents[c].key, c, [&](TwoPad &cv, const TString &nm) {
           return DrawHistPanel(cv, nm, pt, sampleNames, "p_{T}^{raw} [GeV]",
-                               "1/N_{evt} dN/dp_{T}^{raw} [GeV^{-1}]", false,
-                               true, info(c), right, 15.0, 500.0);
+                               yTitle, false, true, info(c), right, 15.0,
+                               500.0);
         });
       }
       SaveGrid(o);
@@ -776,7 +786,7 @@ int main(int argc, char *argv[]) {
       "Usage: plotPromptVsRereco -prompt prompt.root -rereco "
       "rereco.root[,b.root]"
       " -label 2024PbPb [-names prompt,rereco[,b]] [-output dir]"
-      " [-fit gauss|dgauss] [-only rawpt,response,jes,pf]\n";
+      " [-fit gauss|dgauss] [-only rawpt,rawpt_counts,response,jes,pf]\n";
 
   std::string prompt = getFlag(argc, argv, "-prompt");
   std::string rereco = getFlag(argc, argv, "-rereco");

@@ -164,13 +164,14 @@ single rereco is red), each / prompt in the ratio panels. Data outputs (no
 | Dir | |
 | - | - |
 | `rawpt/` | raw pT per event |
+| `rawpt_counts/` | raw pT, not normalized (weighted in MC) |
 | `response/` | raw pT / pT^gen, unit area, pT^gen 30-40, 60-80, 100-120, 200-250 |
 | `jes/` | JES = mean of a Gaussian fit to the response core vs pT^gen |
 | `jer/` | JER = sigma / mean of the same fit vs pT^gen |
 | `pf_mean/` | mean PF fraction (CHF NHF CEF NEF MUF) vs raw pT |
 | `pf_dist/` | PF fraction distributions, unit area, raw pT 30-60 and 100-200 |
 
-`-only rawpt,response,jes,pf` makes just those quantities (`jes` makes JES
+`-only rawpt,rawpt_counts,response,jes,pf` makes just those quantities (`jes` makes JES
 and JER), so a change to one plot type doesn't redo the rest.
 
 Every quantity also gets a centrality grid in `<quantity>/grid/`, 2 rows x 3
