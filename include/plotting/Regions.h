@@ -85,8 +85,13 @@ inline void AddBin(TH1D *h, int b, double w, double e2) {
 }
 
 // sample, region, cent lines
-inline std::vector<TString> InfoLines(const Region &eta, const Region &cent) {
-  return {"PYTHIA8 + HYDJET", "#hat{p}_{T} > 15 GeV",       "akCs4PF",
+inline std::vector<TString> InfoLines(const Region &eta, const Region &cent,
+                                      bool isMC = true) {
+  if (!isMC) {
+    return {"Minimum bias", "akCs4PF", eta.title, "Centrality " + cent.title,
+            "|v_{z}| < 15 cm"};
+  }
+  return {"PYTHIA8 + HYDJET", "#hat{p}_{T} > 15 GeV",     "akCs4PF",
           eta.title,          "Centrality " + cent.title, "|v_{z}| < 15 cm"};
 }
 

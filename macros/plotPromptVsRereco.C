@@ -4,6 +4,8 @@
 //
 // ./build/bin/plotPromptVsRereco -prompt prompt.root -rereco rereco.root
 //   -label 2024PbPb
+//   # -rereco a.root,b.root for more than one, -names prompt,a,b for the
+//   #   legend (default prompt, rereco[ 1, 2, ...])
 //   # -output dir (default plots)
 //   # -fit gauss|dgauss (JES / JER, default gauss)
 //   # -only rawpt,response,jes,pf (default all; jes makes JES and JER)
@@ -13,7 +15,8 @@
 // root -l -b -q 'macros/plotPromptVsRereco.C("prompt.root", "rereco.root",
 //   "2024PbPb")'
 //
-// Two runJetHealth MC outputs, prompt vs rereco, rereco / prompt below.
+// runJetHealth outputs, prompt (black) vs one or more rereco (blue, ..., red),
+// each / prompt below. MC or data; data has no response, JES or JER.
 // Per |eta^reco| region and centrality class:
 //   <label>/rawpt/     raw pT per event
 //   <label>/response/  raw pT / pT^gen for a few pT^gen bins, unit area
@@ -63,12 +66,17 @@ using namespace nsbsw::plotting;
 namespace {
 
 constexpr int kPrompt = 0;
-constexpr int kRereco = 1;
-const char *const kNames[2] = {"prompt", "rereco"};
 
-Color_t SampleColor(int s) { return s == kPrompt ? kBlack : KlimtRed(); }
+// prompt black, last red, any in between blue
+Color_t SampleColor(int s, int n) {
+  if (s == kPrompt) {
+    return kBlack;
+  }
+  return s == n - 1 ? KlimtRed() : KlimtBlue();
+}
 
 struct SampleHists {
+  bool isMC = false;
   double nEvents = 0;
   // [eta][cent]
   std::vector<std::vector<TH1D *>> rawpt;
@@ -88,12 +96,11 @@ SampleHists ReadSample(const TString &path, int s) {
   THnSparse *resp = (THnSparse *)fi->Get("hs_response");
   THnSparse *pfs = (THnSparse *)fi->Get("hs_pfFrac");
   TH1D *hvz = (TH1D *)fi->Get("hvz");
-  if (!kin || !resp || !pfs || !hvz) {
+  if (!kin || !pfs || !hvz) {
     throw std::runtime_error(
-        Form("ERROR: %s needs hs_kin, hs_response, hs_pfFrac and hvz (MC)",
-             path.Data()));
+        Form("ERROR: %s needs hs_kin, hs_pfFrac and hvz", path.Data()));
   }
-  if (resp->GetNdimensions() != JetHealthHists::kNResp) {
+  if (resp && resp->GetNdimensions() != JetHealthHists::kNResp) {
     throw std::runtime_error(
         Form("ERROR: hs_response in %s has no pT^gen axis, rerun runJetHealth",
              path.Data()));
@@ -106,8 +113,11 @@ SampleHists ReadSample(const TString &path, int s) {
   TAxis genBins(nGen, gEdges.data());
 
   SampleHists out;
+  out.isMC = resp != nullptr;
   out.nEvents = hvz->Integral(0, hvz->GetNbinsX() + 1);
-  out.respAxis = (TAxis *)resp->GetAxis(JetHealthHists::kRespR)->Clone();
+  if (resp) {
+    out.respAxis = (TAxis *)resp->GetAxis(JetHealthHists::kRespR)->Clone();
+  }
   out.rawpt.assign(etas.size(), std::vector<TH1D *>(cents.size()));
   out.resp.assign(etas.size(), std::vector<std::vector<TH1D *>>(
                                    cents.size(), std::vector<TH1D *>(nGen)));
@@ -127,7 +137,7 @@ SampleHists ReadSample(const TString &path, int s) {
       }
       out.rawpt[e][c] = NewH(Form("rawpt_%d_%zu_%zu", s, e, c),
                              kin->GetAxis(JetHealthHists::kKinPt));
-      for (int p = 0; p < nGen; p++) {
+      for (int p = 0; p < nGen && resp; p++) {
         out.resp[e][c][p] =
             NewH(Form("resp_%d_%zu_%zu_%d", s, e, c, p), out.respAxis);
       }
@@ -156,8 +166,8 @@ SampleHists ReadSample(const TString &path, int s) {
     }
   }
 
-  x.assign(resp->GetNdimensions(), 0);
-  for (Long64_t i = 0; i < resp->GetNbins(); i++) {
+  x.assign(resp ? resp->GetNdimensions() : 0, 0);
+  for (Long64_t i = 0; resp && i < resp->GetNbins(); i++) {
     const double w = resp->GetBinContent(i, x.data());
     const double e2 = resp->GetBinError2(i);
     const double genPt = resp->GetAxis(JetHealthHists::kRespGenPt)
@@ -214,14 +224,17 @@ SampleHists ReadSample(const TString &path, int s) {
   return out;
 }
 
-// prompt and rereco hists on top, rereco / prompt below, into cv's pads
-bool DrawHistPanel(TwoPad &cv, const TString &name, TH1D *const hIn[2],
-                   const TString &xTitle, const TString &yTitle, bool logx,
-                   bool logy, const std::vector<TString> &info,
-                   const TString &right, double xLo, double xHi) {
+// all samples' hists on top, each / prompt below, into cv's pads
+bool DrawHistPanel(TwoPad &cv, const TString &name,
+                   const std::vector<TH1D *> &hIn,
+                   const std::vector<TString> &names, const TString &xTitle,
+                   const TString &yTitle, bool logx, bool logy,
+                   const std::vector<TString> &info, const TString &right,
+                   double xLo, double xHi) {
   const double ts = SquareMainTextScale();
-  TH1D *h[2];
-  for (int s = 0; s < 2; s++) {
+  const int ns = (int)hIn.size();
+  std::vector<TH1D *> h(ns);
+  for (int s = 0; s < ns; s++) {
     h[s] = (TH1D *)hIn[s]->Clone(name + Form("_h%d", s));
     h[s]->SetDirectory(nullptr);
   }
@@ -230,8 +243,8 @@ bool DrawHistPanel(TwoPad &cv, const TString &name, TH1D *const hIn[2],
   cv.main->SetLogx(logx);
   cv.main->SetLogy(logy);
   double yMax = 0, yMin = 0;
-  for (int s = 0; s < 2; s++) {
-    StyleH(h[s], SampleColor(s), 20);
+  for (int s = 0; s < ns; s++) {
+    StyleH(h[s], SampleColor(s, ns), 20);
     h[s]->GetXaxis()->SetRangeUser(xLo, xHi);
     for (int b = h[s]->FindBin(xLo); b <= h[s]->FindBin(xHi * 0.9999); b++) {
       const double v = h[s]->GetBinContent(b);
@@ -251,15 +264,17 @@ bool DrawHistPanel(TwoPad &cv, const TString &name, TH1D *const hIn[2],
     h[kPrompt]->GetYaxis()->SetRangeUser(0, 1.6 * yMax);
   }
   h[kPrompt]->Draw("hist");
-  h[kRereco]->Draw("hist same");
-  for (int s = 0; s < 2; s++) {
+  for (int s = 1; s < ns; s++) {
+    h[s]->Draw("hist same");
+  }
+  for (int s = 0; s < ns; s++) {
     DrawErrorBars(h[s]);
   }
 
   TLegend *leg = InfoLegend(FrameX(cv.main, 0.42), 0.87, FrameX(cv.main, 1.0),
-                            0.042 * ts, 0.034 * ts, info, 2);
-  for (int s = 0; s < 2; s++) {
-    leg->AddEntry(h[s], kNames[s], "l");
+                            0.042 * ts, 0.034 * ts, info, ns);
+  for (int s = 0; s < ns; s++) {
+    leg->AddEntry(h[s], names[s], "l");
   }
   leg->Draw();
   DrawHeader(cv.main, right, 0.045 * ts);
@@ -267,51 +282,67 @@ bool DrawHistPanel(TwoPad &cv, const TString &name, TH1D *const hIn[2],
   cv.ratio->cd();
   cv.ratio->SetLogx(logx);
   cv.ratio->SetGridy();
-  TH1D *r = (TH1D *)h[kRereco]->Clone(name + "_ratio");
-  r->SetDirectory(nullptr);
-  r->Divide(h[kPrompt]);
+  std::vector<TH1D *> r;
   std::vector<std::pair<double, double>> pts;
-  for (int b = r->FindBin(xLo); b <= r->FindBin(xHi * 0.9999); b++) {
-    pts.push_back({r->GetBinContent(b), r->GetBinError(b)});
+  for (int s = 1; s < ns; s++) {
+    TH1D *rs = (TH1D *)h[s]->Clone(name + Form("_ratio%d", s));
+    rs->SetDirectory(nullptr);
+    rs->Divide(h[kPrompt]);
+    for (int b = rs->FindBin(xLo); b <= rs->FindBin(xHi * 0.9999); b++) {
+      pts.push_back({rs->GetBinContent(b), rs->GetBinError(b)});
+    }
+    StyleH(rs, SampleColor(s, ns), 1);
+    r.push_back(rs);
   }
   const RatioRange rr = GetRatioRange(pts);
   cv.ratio->SetLogy(rr.log);
-  StyleH(r, SampleColor(kRereco), 1);
-  TuneRatio(r, xTitle, "/ prompt", rr.lo, rr.hi);
+  TuneRatio(r[0], xTitle, "/ prompt", rr.lo, rr.hi);
   if (rr.log) {
-    r->GetYaxis()->SetMoreLogLabels();
-    r->GetYaxis()->SetNoExponent();
+    r[0]->GetYaxis()->SetMoreLogLabels();
+    r[0]->GetYaxis()->SetNoExponent();
   }
-  r->GetXaxis()->SetRangeUser(xLo, xHi);
+  r[0]->GetXaxis()->SetRangeUser(xLo, xHi);
   if (logx) {
-    r->GetXaxis()->SetMoreLogLabels();
-    r->GetXaxis()->SetNoExponent();
+    r[0]->GetXaxis()->SetMoreLogLabels();
+    r[0]->GetXaxis()->SetNoExponent();
   }
-  r->Draw("hist");
-  DrawErrorBars(r);
+  r[0]->Draw("hist");
+  for (size_t k = 1; k < r.size(); k++) {
+    r[k]->Draw("hist same");
+  }
+  for (TH1D *rs : r) {
+    DrawErrorBars(rs);
+  }
   TLine l;
-  l.SetLineColor(SampleColor(kPrompt));
+  l.SetLineColor(SampleColor(kPrompt, ns));
   l.SetLineWidth(2);
   l.DrawLine(xLo, 1, xHi, 1);
   return true;
 }
 
-// prompt and rereco graphs on top, rereco / prompt at matching x below
-bool DrawGraphPanel(TwoPad &cv, const TString &name, TGraphErrors *const gIn[2],
-                    const TString &xTitle, const TString &yTitle,
-                    const std::vector<TString> &info, const TString &right,
-                    double xLo, double xHi, bool unitLine) {
-  if (gIn[kPrompt]->GetN() == 0 && gIn[kRereco]->GetN() == 0) {
+// all samples' graphs on top, each / prompt at matching x below
+bool DrawGraphPanel(TwoPad &cv, const TString &name,
+                    const std::vector<TGraphErrors *> &gIn,
+                    const std::vector<TString> &names, const TString &xTitle,
+                    const TString &yTitle, const std::vector<TString> &info,
+                    const TString &right, double xLo, double xHi,
+                    bool unitLine) {
+  const int ns = (int)gIn.size();
+  int nPts = 0;
+  for (TGraphErrors *gs : gIn) {
+    nPts += gs->GetN();
+  }
+  if (nPts == 0) {
     return false;
   }
   const double ts = SquareMainTextScale();
-  TGraphErrors *g[2];
-  for (int s = 0; s < 2; s++) {
+  std::vector<TGraphErrors *> g(ns);
+  for (int s = 0; s < ns; s++) {
     g[s] = (TGraphErrors *)gIn[s]->Clone(name + Form("_g%d", s));
   }
 
   double lo = 1e9, hi = -1e9;
-  for (int s = 0; s < 2; s++) {
+  for (int s = 0; s < ns; s++) {
     for (int i = 0; i < g[s]->GetN(); i++) {
       lo = std::min(lo, g[s]->GetY()[i] - g[s]->GetEY()[i]);
       hi = std::max(hi, g[s]->GetY()[i] + g[s]->GetEY()[i]);
@@ -333,45 +364,54 @@ bool DrawGraphPanel(TwoPad &cv, const TString &name, TGraphErrors *const gIn[2],
     l.SetLineColor(kGray + 2);
     l.DrawLine(xLo, 1, xHi, 1);
   }
-  const int markers[2] = {20, 24};
-  for (int s = 0; s < 2; s++) {
-    g[s]->SetMarkerStyle(markers[s]);
-    g[s]->SetMarkerColor(SampleColor(s));
-    g[s]->SetLineColor(SampleColor(s));
+  const int markers[4] = {20, 24, 25, 26};
+  for (int s = 0; s < ns; s++) {
+    g[s]->SetMarkerStyle(markers[std::min(s, 3)]);
+    g[s]->SetMarkerColor(SampleColor(s, ns));
+    g[s]->SetLineColor(SampleColor(s, ns));
     g[s]->SetLineWidth(2);
     g[s]->SetMarkerSize(1.1);
     g[s]->Draw("P SAME");
   }
   TLegend *leg = InfoLegend(FrameX(cv.main, 0.40), 0.87, FrameX(cv.main, 1.0),
-                            0.042 * ts, 0.034 * ts, info, 2);
-  for (int s = 0; s < 2; s++) {
-    leg->AddEntry(g[s], kNames[s], "p");
+                            0.042 * ts, 0.034 * ts, info, ns);
+  for (int s = 0; s < ns; s++) {
+    leg->AddEntry(g[s], names[s], "p");
   }
   leg->Draw();
   DrawHeader(cv.main, right, 0.045 * ts);
 
   // ratio where both have a point at the same x
-  TGraphErrors *r = new TGraphErrors();
+  std::vector<TGraphErrors *> r;
   std::vector<std::pair<double, double>> pts;
-  for (int i = 0; i < g[kRereco]->GetN(); i++) {
-    for (int k = 0; k < g[kPrompt]->GetN(); k++) {
-      if (std::fabs(g[kPrompt]->GetX()[k] - g[kRereco]->GetX()[i]) > 1e-6) {
-        continue;
+  for (int s = 1; s < ns; s++) {
+    TGraphErrors *rs = new TGraphErrors();
+    for (int i = 0; i < g[s]->GetN(); i++) {
+      for (int k = 0; k < g[kPrompt]->GetN(); k++) {
+        if (std::fabs(g[kPrompt]->GetX()[k] - g[s]->GetX()[i]) > 1e-6) {
+          continue;
+        }
+        const double a = g[s]->GetY()[i], b = g[kPrompt]->GetY()[k];
+        if (b == 0) {
+          continue;
+        }
+        const double v = a / b;
+        const double ev =
+            a == 0 ? 0
+                   : v * std::sqrt(std::pow(g[s]->GetEY()[i] / a, 2) +
+                                   std::pow(g[kPrompt]->GetEY()[k] / b, 2));
+        const int n = rs->GetN();
+        rs->SetPoint(n, g[s]->GetX()[i], v);
+        rs->SetPointError(n, 0, ev);
+        pts.push_back({v, ev});
       }
-      const double a = g[kRereco]->GetY()[i], b = g[kPrompt]->GetY()[k];
-      if (b == 0) {
-        continue;
-      }
-      const double v = a / b;
-      const double ev =
-          a == 0 ? 0
-                 : v * std::sqrt(std::pow(g[kRereco]->GetEY()[i] / a, 2) +
-                                 std::pow(g[kPrompt]->GetEY()[k] / b, 2));
-      const int n = r->GetN();
-      r->SetPoint(n, g[kRereco]->GetX()[i], v);
-      r->SetPointError(n, 0, ev);
-      pts.push_back({v, ev});
     }
+    rs->SetMarkerStyle(markers[std::min(s, 3)]);
+    rs->SetMarkerColor(SampleColor(s, ns));
+    rs->SetLineColor(SampleColor(s, ns));
+    rs->SetMarkerSize(1.1);
+    rs->SetLineWidth(2);
+    r.push_back(rs);
   }
   const RatioRange rr = GetRatioRange(pts);
   cv.ratio->cd();
@@ -392,10 +432,9 @@ bool DrawGraphPanel(TwoPad &cv, const TString &name, TGraphErrors *const gIn[2],
   l.SetLineStyle(2);
   l.SetLineColor(kGray + 2);
   l.DrawLine(xLo, 1, xHi, 1);
-  r->SetMarkerStyle(20);
-  r->SetMarkerSize(1.1);
-  r->SetLineWidth(2);
-  r->Draw("P SAME");
+  for (TGraphErrors *rs : r) {
+    rs->Draw("P SAME");
+  }
   return true;
 }
 
@@ -425,9 +464,11 @@ void SaveGrid(const Out &o) {
 
 } // namespace
 
+// rereco: one file or a comma-separated list; names: legend entries,
+// prompt first, comma-separated ("" = prompt, rereco[ 1, 2, ...])
 void plotPromptVsRereco(TString prompt, TString rereco, TString label,
                         TString outDir = "", TString fit = "gauss",
-                        TString only = "") {
+                        TString only = "", TString names = "") {
   if (fit != "gauss" && fit != "dgauss") {
     throw std::invalid_argument("ERROR: -fit is gauss or dgauss");
   }
@@ -445,9 +486,44 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
     return onlyList.empty() || std::find(onlyList.begin(), onlyList.end(),
                                          TString(q)) != onlyList.end();
   };
+  auto split = [](const TString &str) {
+    std::vector<TString> out;
+    TObjArray *tok = str.Tokenize(",");
+    for (int i = 0; i < tok->GetEntries(); i++) {
+      out.push_back(
+          ((TObjString *)tok->At(i))->GetString().Strip(TString::kBoth));
+    }
+    delete tok;
+    return out;
+  };
+  std::vector<TString> files = {prompt};
+  for (const TString &f : split(rereco)) {
+    files.push_back(f);
+  }
+  const int ns = (int)files.size();
+  std::vector<TString> sampleNames = split(names);
+  if (sampleNames.empty()) {
+    sampleNames.push_back("prompt");
+    for (int s = 1; s < ns; s++) {
+      sampleNames.push_back(ns == 2 ? TString("rereco") : Form("rereco %d", s));
+    }
+  }
+  if ((int)sampleNames.size() != ns) {
+    throw std::invalid_argument(
+        Form("ERROR: %d -names for %d files", (int)sampleNames.size(), ns));
+  }
   SetupPlotStyle();
 
-  SampleHists h[2] = {ReadSample(prompt, kPrompt), ReadSample(rereco, kRereco)};
+  std::vector<SampleHists> h;
+  for (int s = 0; s < ns; s++) {
+    h.push_back(ReadSample(files[s], s));
+  }
+  const bool isMC = h[kPrompt].isMC;
+  for (int s = 1; s < ns; s++) {
+    if (h[s].isMC != isMC) {
+      throw std::invalid_argument("ERROR: MC and data outputs mixed");
+    }
+  }
   if (outDir.IsNull()) {
     outDir = "plots";
   }
@@ -465,8 +541,10 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
   // 2 rows x 3 columns: inclusive, 0-10, 10-30 / 30-50, 50-70, 70-90
   const int nCol = 3, nRow = 2;
 
-  const std::vector<TString> dirs = {"rawpt",        "response", "jes" + fitTag,
-                                     "jer" + fitTag, "pf_mean",  "pf_dist"};
+  std::vector<TString> dirs = {"rawpt", "pf_mean", "pf_dist"};
+  if (isMC) {
+    dirs.insert(dirs.end(), {"response", "jes" + fitTag, "jer" + fitTag});
+  }
   for (const TString &d : dirs) {
     gSystem->mkdir(outDir + "/" + d + "/grid", true);
     for (const auto &c : cents) {
@@ -480,14 +558,14 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
 
   for (size_t e = 0; e < etas.size(); e++) {
     const TString &ek = etas[e].key;
-    auto info = [&](size_t c) { return InfoLines(etas[e], cents[c]); };
+    auto info = [&](size_t c) { return InfoLines(etas[e], cents[c], isMC); };
 
     // raw pT per event
     if (want("rawpt")) {
       Out o = newOut("rawpt", Form("rawpt_%s_%s", label.Data(), ek.Data()));
       for (size_t c = 0; c < cents.size(); c++) {
-        TH1D *pt[2];
-        for (int s = 0; s < 2; s++) {
+        std::vector<TH1D *> pt(ns);
+        for (int s = 0; s < ns; s++) {
           pt[s] = (TH1D *)h[s].rawpt[e][c]->Clone(
               Form("%s_pt_n", h[s].rawpt[e][c]->GetName()));
           pt[s]->SetDirectory(nullptr);
@@ -496,7 +574,7 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
           }
         }
         DrawBoth(o, cents[c].key, c, [&](TwoPad &cv, const TString &nm) {
-          return DrawHistPanel(cv, nm, pt, "p_{T}^{raw} [GeV]",
+          return DrawHistPanel(cv, nm, pt, sampleNames, "p_{T}^{raw} [GeV]",
                                "1/N_{evt} dN/dp_{T}^{raw} [GeV^{-1}]", false,
                                true, info(c), right, 15.0, 500.0);
         });
@@ -506,7 +584,7 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
 
     // response distributions
     for (double ptLo : DistGenPt()) {
-      if (!want("response")) {
+      if (!want("response") || !isMC) {
         break;
       }
       const int p = (int)(std::lower_bound(gEdges.begin(), gEdges.end(), ptLo) -
@@ -518,8 +596,8 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
           newOut("response", Form("response_%s_%s_ptgen%.0f_%.0f", label.Data(),
                                   ek.Data(), gEdges[p], gEdges[p + 1]));
       for (size_t c = 0; c < cents.size(); c++) {
-        TH1D *r[2];
-        for (int s = 0; s < 2; s++) {
+        std::vector<TH1D *> r(ns);
+        for (int s = 0; s < ns; s++) {
           r[s] = (TH1D *)h[s].resp[e][c][p]->Clone(
               Form("%s_n", h[s].resp[e][c][p]->GetName()));
           r[s]->SetDirectory(nullptr);
@@ -531,7 +609,8 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
         rinfo.push_back(
             Form("%.0f < p_{T}^{gen} < %.0f GeV", gEdges[p], gEdges[p + 1]));
         DrawBoth(o, cents[c].key, c, [&](TwoPad &cv, const TString &nm) {
-          return DrawHistPanel(cv, nm, r, "p_{T}^{raw} / p_{T}^{gen}",
+          return DrawHistPanel(cv, nm, r, sampleNames,
+                               "p_{T}^{raw} / p_{T}^{gen}",
                                "1/N dN/d(p_{T}^{raw} / p_{T}^{gen})", false,
                                false, rinfo, right, 0.0, 2.5);
         });
@@ -540,20 +619,20 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
     }
 
     // JES / JER vs pT^gen
-    if (want("jes") || want("jer")) {
+    if (isMC && (want("jes") || want("jer"))) {
       Out oJes = newOut("jes" + fitTag, Form("jes%s_%s_%s", fitTag.Data(),
                                              label.Data(), ek.Data()));
       Out oJer = newOut("jer" + fitTag, Form("jer%s_%s_%s", fitTag.Data(),
                                              label.Data(), ek.Data()));
       for (size_t c = 0; c < cents.size(); c++) {
-        TGraphErrors *jes[2], *jer[2];
-        for (int s = 0; s < 2; s++) {
+        std::vector<TGraphErrors *> jes(ns), jer(ns);
+        for (int s = 0; s < ns; s++) {
           jes[s] = new TGraphErrors();
           jer[s] = new TGraphErrors();
           for (int p = 0; p < nGen; p++) {
-            const GaussFit f =
-                fit == "dgauss" ? FitTruncDoubleGauss(h[s].resp[e][c][p]).mix
-                                : FitIterGauss(h[s].resp[e][c][p]);
+            const GaussFit f = fit == "dgauss"
+                                   ? FitTruncDoubleGauss(h[s].resp[e][c][p]).mix
+                                   : FitIterGauss(h[s].resp[e][c][p]);
             if (!f.ok) {
               continue;
             }
@@ -569,12 +648,12 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
         fitInfo.push_back(fit == "dgauss" ? "double Gaussian fit"
                                           : "Gaussian core fit");
         DrawBoth(oJes, cents[c].key, c, [&](TwoPad &cv, const TString &nm) {
-          return DrawGraphPanel(cv, nm, jes, "p_{T}^{gen} [GeV]",
+          return DrawGraphPanel(cv, nm, jes, sampleNames, "p_{T}^{gen} [GeV]",
                                 "#LTp_{T}^{raw} / p_{T}^{gen}#GT", fitInfo,
                                 right, gEdges.front(), gEdges.back(), true);
         });
         DrawBoth(oJer, cents[c].key, c, [&](TwoPad &cv, const TString &nm) {
-          return DrawGraphPanel(cv, nm, jer, "p_{T}^{gen} [GeV]",
+          return DrawGraphPanel(cv, nm, jer, sampleNames, "p_{T}^{gen} [GeV]",
                                 "#sigma / #LTp_{T}^{raw} / p_{T}^{gen}#GT",
                                 fitInfo, right, gEdges.front(), gEdges.back(),
                                 false);
@@ -590,8 +669,8 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
       Out oMean = newOut("pf_mean", Form("pfmean_%s_%s_%s", tn.Data(),
                                          label.Data(), ek.Data()));
       for (size_t c = 0; c < cents.size(); c++) {
-        TGraphErrors *m[2];
-        for (int s = 0; s < 2; s++) {
+        std::vector<TGraphErrors *> m(ns);
+        for (int s = 0; s < ns; s++) {
           m[s] = new TGraphErrors();
           TH2D *h2 = h[s].pf[e][c][t];
           for (int p = 0; p < nPF; p++) {
@@ -609,7 +688,7 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
           }
         }
         DrawBoth(oMean, cents[c].key, c, [&](TwoPad &cv, const TString &nm) {
-          return DrawGraphPanel(cv, nm, m, "p_{T}^{raw} [GeV]",
+          return DrawGraphPanel(cv, nm, m, sampleNames, "p_{T}^{raw} [GeV]",
                                 Form("#LT%s#GT", tn.Data()), info(c), right,
                                 pfEdges.front(), pfEdges.back(), false);
         });
@@ -621,8 +700,8 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
                            Form("pfdist_%s_%s_%s_pt%.0f_%.0f", tn.Data(),
                                 label.Data(), ek.Data(), pr.first, pr.second));
         for (size_t c = 0; c < cents.size(); c++) {
-          TH1D *d[2];
-          for (int s = 0; s < 2; s++) {
+          std::vector<TH1D *> d(ns);
+          for (int s = 0; s < ns; s++) {
             TH2D *h2 = h[s].pf[e][c][t];
             d[s] =
                 h2->ProjectionY(Form("%s_d%.0f", h2->GetName(), pr.first),
@@ -637,8 +716,8 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
           dinfo.push_back(
               Form("%.0f < p_{T}^{raw} < %.0f GeV", pr.first, pr.second));
           DrawBoth(oDist, cents[c].key, c, [&](TwoPad &cv, const TString &nm) {
-            return DrawHistPanel(cv, nm, d, tn, "1/N dN/d" + tn, false, true,
-                                 dinfo, right, 0.0, 1.02);
+            return DrawHistPanel(cv, nm, d, sampleNames, tn, "1/N dN/d" + tn,
+                                 false, true, dinfo, right, 0.0, 1.02);
           });
         }
         SaveGrid(oDist);
@@ -666,9 +745,10 @@ std::string getFlag(int argc, char *argv[], const std::string &flag,
 
 int main(int argc, char *argv[]) {
   static const char *const kUsage =
-      "Usage: plotPromptVsRereco -prompt prompt.root -rereco rereco.root"
-      " -label 2024PbPb [-output dir] [-fit gauss|dgauss]"
-      " [-only rawpt,response,jes,pf]\n";
+      "Usage: plotPromptVsRereco -prompt prompt.root -rereco "
+      "rereco.root[,b.root]"
+      " -label 2024PbPb [-names prompt,rereco[,b]] [-output dir]"
+      " [-fit gauss|dgauss] [-only rawpt,response,jes,pf]\n";
 
   std::string prompt = getFlag(argc, argv, "-prompt");
   std::string rereco = getFlag(argc, argv, "-rereco");
@@ -676,12 +756,13 @@ int main(int argc, char *argv[]) {
   std::string output = getFlag(argc, argv, "-output");
   std::string fit = getFlag(argc, argv, "-fit", "gauss");
   std::string only = getFlag(argc, argv, "-only");
+  std::string names = getFlag(argc, argv, "-names");
   if (prompt.empty() || rereco.empty() || label.empty()) {
     std::cerr << kUsage;
     return 1;
   }
   try {
-    plotPromptVsRereco(prompt, rereco, label, output, fit, only);
+    plotPromptVsRereco(prompt, rereco, label, output, fit, only, names);
   } catch (const std::exception &e) {
     std::cerr << e.what() << "\n";
     return 1;

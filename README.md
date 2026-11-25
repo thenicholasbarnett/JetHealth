@@ -150,9 +150,14 @@ bash condor/batch_hadd.sh MC_prompt_2024PbPb.root "/eos/.../MC_prompt_2024PbPb/<
 
 ```sh
 ./build/bin/plotPromptVsRereco -prompt MC_prompt_2024PbPb.root -rereco MC_rereco_2024PbPb.root -label 2024PbPb
+./build/bin/plotPromptVsRereco -prompt data/root/data/DATA_prompt_2024PbPb.root \
+  -rereco data/root/data/DATA_rereco_promptGT_2024PbPb.root,data/root/data/DATA_rereco_offlineGT_2024PbPb.root \
+  -names "prompt,rereco prompt GT,rereco offline GT" -label 2024PbPb -output plots/data
 ```
 
-Two merged MC outputs, rereco / prompt in the ratio panels, per
+Merged outputs, prompt (black) and one or more rereco (blue, ..., red; a
+single rereco is red), each / prompt in the ratio panels. Data outputs (no
+`hs_response`) get raw pT and PF plots only. Per
 |eta^reco| region (< 5.2, < 1.3, 1.3-2.5, 2.5-3, 3-5.2) and centrality class
 (0-100, 0-10, 10-30, 30-50, 50-70, 70-90%), into `plots/<label>/`:
 
