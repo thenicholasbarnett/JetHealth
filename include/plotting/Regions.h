@@ -84,11 +84,12 @@ inline void AddBin(TH1D *h, int b, double w, double e2) {
   h->GetSumw2()->AddAt(h->GetSumw2()->At(b) + e2, b);
 }
 
-// sample, region, cent lines
+// sample, region, cent lines; data: the HLT path instead of the MC sample
 inline std::vector<TString> InfoLines(const Region &eta, const Region &cent,
-                                      bool isMC = true) {
+                                      bool isMC = true,
+                                      const TString &trigger = "") {
   if (!isMC) {
-    return {"Minimum bias", "akCs4PF", eta.title, "Centrality " + cent.title,
+    return {trigger, "akCs4PF", eta.title, "Centrality " + cent.title,
             "|v_{z}| < 15 cm"};
   }
   return {"PYTHIA8 + HYDJET", "#hat{p}_{T} > 15 GeV",     "akCs4PF",

@@ -44,6 +44,7 @@ R__ADD_INCLUDE_PATH(external)
 #include "THnSparse.h"
 #include "TLine.h"
 #include "TMath.h"
+#include "TNamed.h"
 #include "TObjArray.h"
 #include "TObjString.h"
 #include "TString.h"
@@ -75,8 +76,19 @@ Color_t SampleColor(int s, int n) {
   return s == n - 1 ? KlimtRed() : KlimtBlue();
 }
 
+// legend left edge (frame fraction), further left for a long info line
+double LegendX0(const std::vector<TString> &info, double x0) {
+  for (const TString &line : info) {
+    if (line.Length() > 26) {
+      return 0.32;
+    }
+  }
+  return x0;
+}
+
 struct SampleHists {
   bool isMC = false;
+  TString trigger; // info/trigger, "" if not there
   double nEvents = 0;
   // [eta][cent]
   std::vector<std::vector<TH1D *>> rawpt;
@@ -114,6 +126,9 @@ SampleHists ReadSample(const TString &path, int s) {
 
   SampleHists out;
   out.isMC = resp != nullptr;
+  if (TNamed *tr = (TNamed *)fi->Get("info/trigger")) {
+    out.trigger = tr->GetTitle();
+  }
   out.nEvents = hvz->Integral(0, hvz->GetNbinsX() + 1);
   if (resp) {
     out.respAxis = (TAxis *)resp->GetAxis(JetHealthHists::kRespR)->Clone();
@@ -271,8 +286,9 @@ bool DrawHistPanel(TwoPad &cv, const TString &name,
     DrawErrorBars(h[s]);
   }
 
-  TLegend *leg = InfoLegend(FrameX(cv.main, 0.42), 0.87, FrameX(cv.main, 1.0),
-                            0.042 * ts, 0.034 * ts, info, ns);
+  TLegend *leg =
+      InfoLegend(FrameX(cv.main, LegendX0(info, 0.42)), 0.87,
+                 FrameX(cv.main, 1.0), 0.042 * ts, 0.034 * ts, info, ns);
   for (int s = 0; s < ns; s++) {
     leg->AddEntry(h[s], names[s], "l");
   }
@@ -373,8 +389,9 @@ bool DrawGraphPanel(TwoPad &cv, const TString &name,
     g[s]->SetMarkerSize(1.1);
     g[s]->Draw("P SAME");
   }
-  TLegend *leg = InfoLegend(FrameX(cv.main, 0.40), 0.87, FrameX(cv.main, 1.0),
-                            0.042 * ts, 0.034 * ts, info, ns);
+  TLegend *leg =
+      InfoLegend(FrameX(cv.main, LegendX0(info, 0.40)), 0.87,
+                 FrameX(cv.main, 1.0), 0.042 * ts, 0.034 * ts, info, ns);
   for (int s = 0; s < ns; s++) {
     leg->AddEntry(g[s], names[s], "p");
   }
@@ -523,7 +540,16 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
     if (h[s].isMC != isMC) {
       throw std::invalid_argument("ERROR: MC and data outputs mixed");
     }
+    if (h[s].trigger != h[kPrompt].trigger) {
+      std::cout << "plotPromptVsRereco: WARNING trigger " << h[s].trigger
+                << " in " << files[s] << ", " << h[kPrompt].trigger
+                << " in the prompt\n";
+    }
   }
+  const TString trigger =
+      h[kPrompt].trigger == "" || h[kPrompt].trigger == "none"
+          ? TString("no trigger selection")
+          : h[kPrompt].trigger;
   if (outDir.IsNull()) {
     outDir = "plots";
   }
@@ -558,7 +584,9 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
 
   for (size_t e = 0; e < etas.size(); e++) {
     const TString &ek = etas[e].key;
-    auto info = [&](size_t c) { return InfoLines(etas[e], cents[c], isMC); };
+    auto info = [&](size_t c) {
+      return InfoLines(etas[e], cents[c], isMC, trigger);
+    };
 
     // raw pT per event
     if (want("rawpt")) {
