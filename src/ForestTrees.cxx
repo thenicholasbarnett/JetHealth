@@ -4,10 +4,12 @@
 
 using nsbsw::io::RequireLeaf;
 
-void EventInfo::Check(TChain *t, bool isMC) {
+void EventInfo::Check(TChain *t, bool isMC, bool isIon) {
   RequireLeaf(t, "vz", "Float_t");
-  RequireLeaf(t, "hiBin", "Int_t");
-  RequireLeaf(t, "hiHF", "Float_t");
+  if (isIon) {
+    RequireLeaf(t, "hiBin", "Int_t");
+    RequireLeaf(t, "hiHF", "Float_t");
+  }
   RequireLeaf(t, "run", "UInt_t");
   RequireLeaf(t, "lumi", "UInt_t");
   RequireLeaf(t, "evt", "ULong64_t");
@@ -17,9 +19,12 @@ void EventInfo::Check(TChain *t, bool isMC) {
   }
 }
 
-EventInfo::EventInfo(TTreeReader &r, bool isMC)
-    : vz(r, "vz"), hiBin(r, "hiBin"), hiHF(r, "hiHF"), run(r, "run"),
-      lumi(r, "lumi"), evt(r, "evt") {
+EventInfo::EventInfo(TTreeReader &r, bool isMC, bool isIon)
+    : vz(r, "vz"), run(r, "run"), lumi(r, "lumi"), evt(r, "evt") {
+  if (isIon) {
+    hiBin.emplace(r, "hiBin");
+    hiHF.emplace(r, "hiHF");
+  }
   if (isMC) {
     weight.emplace(r, "weight");
     pthat.emplace(r, "pthat");

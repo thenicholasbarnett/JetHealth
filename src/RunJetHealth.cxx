@@ -28,6 +28,11 @@ namespace {
 constexpr Float_t vzMax = 15.0;
 constexpr Float_t absEtaMax = 5.2;
 const char *kMinBiasTrigger = "HLT_HIMinimumBiasHF1ANDZDC1nOR";
+const char *kJetTreeIon = "akCs4PFJetAnalyzer/t";
+const char *kJetTreePP = "ak4PFJetAnalyzer/t";
+const char *kFiltersIon =
+    "pprimaryVertexFilter,pclusterCompatibilityFilter,pphfCoincFilter2Th4";
+const char *kFiltersPP = "pprimaryVertexFilter";
 
 void ReadEntry(TTreeReader &r, Long64_t i) {
   if (r.SetEntry(i) != TTreeReader::kEntryValid) {
@@ -114,19 +119,35 @@ void runJetHealth(TString input, TString output, Int_t year, TString jetTree,
                   Long64_t maxEvents, TString filters, TString flavorBranch,
                   TString centTable, Double_t spikeFactor, bool spikeUnmatched,
                   Double_t unmatchedMax, Double_t mismatchMax,
-                  TString trigger) {
+                  TString trigger, TString system) {
   const std::vector<TString> files = io::ReadInputFiles(input);
+  auto evtChain = io::OpenChain(hin::tree::kEvent, files);
+
+  // pp (ppRef) or ion (PbPb): the ppRef forests have no centrality block
+  if (system == "auto") {
+    system = io::HasLeaf(evtChain.get(), "hiBin") ? "ion" : "pp";
+  }
+  if (system != "pp" && system != "ion") {
+    throw std::invalid_argument(
+        Form("ERROR: system must be pp, ion or auto, got %s", system.Data()));
+  }
+  const bool isIon = system == "ion";
+  if (jetTree == "auto") {
+    jetTree = isIon ? kJetTreeIon : kJetTreePP;
+  }
+  if (filters == "auto") {
+    filters = isIon ? kFiltersIon : kFiltersPP;
+  }
   const std::vector<TString> filterNames = SplitComma(filters);
 
-  auto evtChain = io::OpenChain(hin::tree::kEvent, files);
   auto skimChain = io::OpenChain(hin::tree::kSkim, files);
   auto jetChain = io::OpenChain(jetTree, files);
 
   const bool isMC = io::HasLeaf(jetChain.get(), "refpt");
 
-  // "auto" = MB in data, off in MC
+  // "auto" = MB in ion data, off in MC and pp (pp PDs differ in trigger)
   if (trigger == "auto") {
-    trigger = isMC ? "none" : kMinBiasTrigger;
+    trigger = (isMC || !isIon) ? "none" : kMinBiasTrigger;
   }
   std::unique_ptr<TChain> hltChain;
   if (trigger != "none") {
@@ -135,14 +156,14 @@ void runJetHealth(TString input, TString output, Int_t year, TString jetTree,
     io::RequireLeaf(hltChain.get(), trigger, "Int_t");
   }
 
-  EventInfo::Check(evtChain.get(), isMC);
+  EventInfo::Check(evtChain.get(), isMC, isIon);
   EventFilters::Check(skimChain.get(), filterNames);
   RecoJets::Check(jetChain.get(), isMC, flavorBranch);
 
   TTreeReader evtR(evtChain.get());
   TTreeReader skimR(skimChain.get());
   TTreeReader jetR(jetChain.get());
-  EventInfo evt(evtR, isMC);
+  EventInfo evt(evtR, isMC, isIon);
   EventFilters fltr(skimR, filterNames);
   RecoJets jt(jetR, isMC, flavorBranch);
   std::unique_ptr<TTreeReader> hltR;
@@ -153,11 +174,15 @@ void runJetHealth(TString input, TString output, Int_t year, TString jetTree,
   }
 
   const TString jsonDir = TString(ANALYSIS_DIR) + "/data/json/";
-  JetSelector js(JetSelector::System::Ion, (jsonDir + "jetid.json").Data(),
+  JetSelector js(isIon ? JetSelector::System::Ion : JetSelector::System::pp,
+                 (jsonDir + "jetid.json").Data(),
                  (jsonDir + VetoMapFile(year)).Data());
 
-  // centrality: "forest" = forest hiBin, "auto" = year default if present
-  if (centTable == "auto") {
+  // centrality: "forest" = forest hiBin, "auto" = year default if present;
+  // none in pp
+  if (!isIon) {
+    centTable = "none";
+  } else if (centTable == "auto") {
     centTable = DefaultCentTable(year, isMC);
     if (gSystem->AccessPathName(centTable)) {
       std::cout << "runJetHealth: WARNING no " << centTable
@@ -166,7 +191,7 @@ void runJetHealth(TString input, TString output, Int_t year, TString jetTree,
     }
   }
   std::unique_ptr<CentralityTable> cent;
-  if (centTable != "forest") {
+  if (isIon && centTable != "forest") {
     cent = std::make_unique<CentralityTable>(centTable);
   }
 
@@ -208,7 +233,7 @@ void runJetHealth(TString input, TString output, Int_t year, TString jetTree,
     cutNames.insert(cutNames.begin(), trigger);
   }
   const Int_t nCut = (Int_t)cutNames.size();
-  JetHealthHists hists(bins, cutNames, isMC);
+  JetHealthHists hists(bins, cutNames, isMC, isIon);
 
   const Long64_t nEntries = evtChain->GetEntries();
   if (skimChain->GetEntries() != nEntries ||
@@ -223,8 +248,10 @@ void runJetHealth(TString input, TString output, Int_t year, TString jetTree,
   const TString gt = ReadGlobalTag(files);
   std::cout << "runJetHealth: " << files.size() << " file(s), " << nLoop
             << " events, " << (isMC ? "MC" : "data") << ", " << jetTree
-            << ", GT " << gt << ", veto map " << js.VetoMapTag()
-            << ", centrality " << (cent ? centTable : TString("forest hiBin"))
+            << ", GT " << gt << ", " << system << ", veto map "
+            << js.VetoMapTag() << ", centrality "
+            << (!isIon ? TString("none")
+                       : (cent ? centTable : TString("forest hiBin")))
             << ", trigger " << trigger << "\n";
 
   Long64_t nPass = 0;
@@ -278,8 +305,9 @@ void runJetHealth(TString input, TString output, Int_t year, TString jetTree,
     }
     hists.filters->Fill(nCut + 1, w);
 
-    const Int_t forestHiBin = *evt.hiBin;
-    const Int_t hiBin = cent ? cent->Bin(*evt.hiHF) : forestHiBin;
+    // pp: no centrality, every hiBin axis gets 0
+    const Int_t forestHiBin = isIon ? **evt.hiBin : 0;
+    const Int_t hiBin = cent ? cent->Bin(**evt.hiHF) : forestHiBin;
 
     // MC pthat spikes, L2Res runPopulation's IsSpike: DiJetJERC's cut (leading
     // gen jet >= f pthat and leading jet >= f leading gen jet), optionally an
@@ -324,10 +352,12 @@ void runJetHealth(TString input, TString output, Int_t year, TString jetTree,
     nPass++;
 
     hists.vz->Fill(vz, w);
-    hists.hiBin->Fill(hiBin, w);
-    hists.hiBinForest->Fill(forestHiBin, w);
-    hists.hiBinDiff->Fill(hiBin - forestHiBin, w);
-    hists.hiHF->Fill(*evt.hiHF, w);
+    if (isIon) {
+      hists.hiBin->Fill(hiBin, w);
+      hists.hiBinForest->Fill(forestHiBin, w);
+      hists.hiBinDiff->Fill(hiBin - forestHiBin, w);
+      hists.hiHF->Fill(**evt.hiHF, w);
+    }
     if (isMC) {
       hists.pthat->Fill(**evt.pthat, w);
     }
@@ -382,10 +412,14 @@ void runJetHealth(TString input, TString output, Int_t year, TString jetTree,
   TDirectory *info = fo.mkdir("info");
   info->cd();
   TNamed("GlobalTag", gt.Data()).Write();
+  TNamed("system", system.Data()).Write();
   TNamed("jetTree", jetTree.Data()).Write();
   TNamed("filters", filters.Data()).Write();
   TNamed("trigger", trigger.Data()).Write();
-  TNamed("centrality", cent ? centTable.Data() : "forest hiBin").Write();
+  TNamed("centrality", !isIon  ? "none (pp)"
+                       : cent ? centTable.Data()
+                              : "forest hiBin")
+      .Write();
   if (isMC) {
     TNamed("spikeCut",
            spikeFactor > 0

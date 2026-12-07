@@ -15,17 +15,18 @@
 // hiEvtAnalyzer/HiTree
 struct EventInfo {
   TTreeReaderValue<Float_t> vz;
-  TTreeReaderValue<Int_t> hiBin;
+  // ion only (ppRef forests have no centrality block)
+  std::optional<TTreeReaderValue<Int_t>> hiBin;
   // HF tower Et sum, what hiBin is made from
-  TTreeReaderValue<Float_t> hiHF;
+  std::optional<TTreeReaderValue<Float_t>> hiHF;
   TTreeReaderValue<UInt_t> run, lumi;
   TTreeReaderValue<ULong64_t> evt;
   // MC
   std::optional<TTreeReaderValue<Float_t>> weight;
   std::optional<TTreeReaderValue<Float_t>> pthat;
 
-  static void Check(TChain *t, bool isMC);
-  EventInfo(TTreeReader &r, bool isMC);
+  static void Check(TChain *t, bool isMC, bool isIon);
+  EventInfo(TTreeReader &r, bool isMC, bool isIon);
 
   Double_t Weight() { return weight ? (Double_t)(**weight) : 1.0; }
 };

@@ -68,8 +68,10 @@ struct JetHealthHists {
   // MC only
   THnSparseD *response = nullptr;
 
+  // isIon false (pp): no centrality hists (hiBin, hiHF)
   JetHealthHists(const BinningStruct &bins,
-                 const std::vector<TString> &filterNames, bool isMC);
+                 const std::vector<TString> &filterNames, bool isMC,
+                 bool isIon = true);
   // hfilters bin of the spike cut (MC)
   Int_t spikeBin = -1;
   ~JetHealthHists();

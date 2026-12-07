@@ -70,13 +70,15 @@ Int_t FlavorToBin(Int_t pdgId) {
 
 JetHealthHists::JetHealthHists(const BinningStruct &bins,
                                const std::vector<TString> &filterNames,
-                               bool isMC) {
+                               bool isMC, bool isIon) {
   vz_all = MakeTH1("hvz_all", bins.vz);
   vz = MakeTH1("hvz", bins.vz);
-  hiBin = MakeTH1("hhiBin", bins.hiBin);
-  hiBinForest = MakeTH1("hhiBin_forest", bins.hiBin);
-  hiBinDiff = MakeTH1("hhiBin_diff", bins.hiBinDiff);
-  hiHF = MakeTH1("hhiHF", bins.hiHF);
+  if (isIon) {
+    hiBin = MakeTH1("hhiBin", bins.hiBin);
+    hiBinForest = MakeTH1("hhiBin_forest", bins.hiBin);
+    hiBinDiff = MakeTH1("hhiBin_diff", bins.hiBinDiff);
+    hiHF = MakeTH1("hhiHF", bins.hiHF);
+  }
   nref = MakeTH1("hnref", bins.nref);
   vz_all->SetTitle("all events");
   vz->SetTitle("after vz + filters + event veto");

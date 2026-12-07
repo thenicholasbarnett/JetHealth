@@ -80,19 +80,25 @@ root -l -b -q 'macros/runJetHealth.C("forest.root", "out.root", 2024)'
 | `-input` | | one forest `.root` or a file list |
 | `-output` | | output ROOT file |
 | `-year` | | `2023` or `2024`, picks the jet veto map |
-| `-jets` | `akCs4PFJetAnalyzer/t` | jet tree |
+| `-system` | `auto` | `pp`, `ion`, or `auto` = `ion` if the HiTree has `hiBin` (ppRef forests don't) |
+| `-jets` | `auto` | jet tree; `auto` = `akCs4PFJetAnalyzer/t` (ion), `ak4PFJetAnalyzer/t` (pp) |
 | `-maxevents` | `-1` | |
-| `-filters` | `pprimaryVertexFilter,pclusterCompatibilityFilter,pphfCoincFilter2Th4` | skim branches, ANDed |
+| `-filters` | `auto` | skim branches, ANDed; `auto` = `pprimaryVertexFilter,pclusterCompatibilityFilter,pphfCoincFilter2Th4` (ion), `pprimaryVertexFilter` (pp) |
 | `-flavor` | `refparton_flavorForB` | MC flavor branch |
 | `-centtable` | `auto` | `auto`, `forest` or a table file, see Centrality |
 | `-spike` | `1.5` | MC pthat spike cut factor, `0` = off |
 | `-spikeunmatched` | `0` | `1` also drops an unmatched leading jet > factor x pthat |
 | `-unmatchedmax` | `3` | MC: drop unmatched jets with raw pT > this x pthat, `0` = off |
 | `-mismatchmax` | `3` | MC: drop matched jets with raw pT > this x refpt, `0` = off |
-| `-trigger` | `auto` | HLT path required (any `_vN`): `auto` = `HLT_HIMinimumBiasHF1ANDZDC1nOR` in data, off in MC; `none` = off |
+| `-trigger` | `auto` | HLT path required (any `_vN`): `auto` = `HLT_HIMinimumBiasHF1ANDZDC1nOR` in ion data, off in MC and pp (pass the PD's path, e.g. `HLT_AK4PFJet80`, `HLT_PPRefZeroBias`); `none` = off |
 
 MC is detected from `refpt` in the jet tree. MC fills are weighted by
 `weight`.
+
+pp mode (ppRef): AK4CHS TightLeptonVeto jet ID inside the event veto instead
+of the ion-mode cuts, no centrality: the `hiBin` axes of the sparses are
+filled with 0 and `hhiBin*`/`hhiHF` aren't written. `info/system` records
+the mode.
 
 Event selection: `|vz| < 15`, the trigger (data), the skim filters, then the JME Run 3 event
 veto (any jet with pT > 15, passing ID, CEF + NEF < 0.9, in a vetoed region
