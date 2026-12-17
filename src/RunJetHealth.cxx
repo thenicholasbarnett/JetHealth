@@ -354,6 +354,11 @@ void RunCollection(const std::vector<TString> &files, const TString &jetTree,
       centTable = "forest";
     }
   }
+  // a bare file name is one in data/centrality/ (condor jobs)
+  if (isIon && centTable != "forest" && !centTable.Contains("/") &&
+      gSystem->AccessPathName(centTable)) {
+    centTable = TString(ANALYSIS_DIR) + "/data/centrality/" + centTable;
+  }
   std::unique_ptr<CentralityTable> cent;
   if (isIon && centTable != "forest") {
     cent = std::make_unique<CentralityTable>(centTable);

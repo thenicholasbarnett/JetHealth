@@ -334,7 +334,18 @@ with one table, same as CMSSW's `CentralityBinProducer`:
   carries `CentralityTable_HFtowers200_v0_express`, last IOV from 2015, so
   2024 prompt forests' `hiBin` is off
 - `-centtable forest`: the forest's `hiBin`
-- `-centtable table.txt`: that table
+- `-centtable table.txt`: that table, a bare name is looked up in
+  `data/centrality/`
+
+The 2025 OO MC forests' `hiBin` isn't OO centrality (every event lands in
+45-100%). `OO2025_PYTHIA_HIJING_hiHF.txt` is the `hiHF` percentiles of one
+forest of that MC (50k events, minimum bias in impact parameter), made with
+`makeCentralityTable`. It has no efficiency correction and isn't official, so
+it's not the default:
+
+```sh
+./build/bin/runJetHealth -input OO_MC.txt -output OO_MC.root -year 2025 -system OO -centtable OO2025_PYTHIA_HIJING_hiHF.txt
+```
 
 Tables are 200 `bin_edge`s, most central first. Get them on lxplus (cmsenv)
 from the conditions DB:
