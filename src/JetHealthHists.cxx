@@ -1,6 +1,5 @@
 #include "JetHealthHists.h"
 
-#include "TAxis.h"
 #include "TMath.h"
 
 #include <cstdlib>
@@ -13,38 +12,6 @@ TH1D *MakeTH1(const TString &name, const Axis &a) {
   h->SetDirectory(nullptr);
   h->Sumw2();
   return h;
-}
-
-THnSparseD *MakeSparse(const TString &name, const TString &title,
-                       const std::vector<Axis> &axes) {
-  const Int_t dim = (Int_t)axes.size();
-  std::vector<Int_t> nbins(dim);
-  std::vector<Double_t> lo(dim), hi(dim);
-  for (Int_t d = 0; d < dim; d++) {
-    nbins[d] = (Int_t)axes[d].edges.size() - 1;
-    lo[d] = axes[d].edges.front();
-    hi[d] = axes[d].edges.back();
-  }
-  THnSparseD *h =
-      new THnSparseD(name, title, dim, nbins.data(), lo.data(), hi.data());
-  for (Int_t d = 0; d < dim; d++) {
-    h->SetBinEdges(d, axes[d].edges.data());
-    h->GetAxis(d)->SetName(axes[d].name);
-    h->GetAxis(d)->SetTitle(axes[d].title);
-  }
-  h->Sumw2();
-  return h;
-}
-
-// integer label axis, bin i+1 centered on i
-Axis LabelAxis(const TString &name, Int_t n) {
-  return {name, name, Uniform(n, -0.5, n - 0.5)};
-}
-
-void SetLabels(THnSparse *h, Int_t axis, const char *const *labels, Int_t n) {
-  for (Int_t i = 0; i < n; i++) {
-    h->GetAxis(axis)->SetBinLabel(i + 1, labels[i]);
-  }
 }
 
 } // namespace

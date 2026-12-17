@@ -52,9 +52,17 @@ struct RecoJets {
   std::optional<TTreeReaderArray<Int_t>> flavor;
   // MC gen jets, own count
   std::optional<TTreeReaderArray<Float_t>> genpt;
+  // only with ReadJec / ReadPopulation
+  std::optional<TTreeReaderArray<Float_t>> jtpt, area;
+  std::optional<TTreeReaderArray<Float_t>> geneta, genphi;
+  std::optional<TTreeReaderArray<Float_t>> calopt, caloeta, calophi;
 
   static void Check(TChain *t, bool isMC, const TString &flavorBranch);
   RecoJets(TTreeReader &r, bool isMC, const TString &flavorBranch);
+  // forest jtpt and the jet area (L1), before the first entry
+  void ReadJec(TChain *t, TTreeReader &r, bool forestPt, bool needArea);
+  // calo jets, gen positions (MC), before the first entry
+  void ReadPopulation(TChain *t, TTreeReader &r, bool isMC);
 
   Int_t n() const { return (Int_t)rawpt.GetSize(); }
 };

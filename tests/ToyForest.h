@@ -4,6 +4,8 @@
 #include "TFile.h"
 #include "TTree.h"
 
+#include <vector>
+
 // (eta, phi) inside the 2024 veto map
 constexpr Float_t vetoEta = -2.4;
 constexpr Float_t vetoPhi = -1.55;
@@ -14,7 +16,11 @@ constexpr Float_t vetoPhi = -1.55;
 //   1: |vz| > 15
 //   2: fails pphfCoincFilter2Th4
 //   3: hadronic jet in the veto map, event veto
-inline void MakeToyForest(const char *path) {
+// jtpt = 1.1 rawpt, calo and gen jets on top of the first reco jet. jetDirs:
+// the same jets in every *JetAnalyzer
+inline void MakeToyForest(const char *path,
+                          const std::vector<const char *> &jetDirs = {
+                              "akCs4PFJetAnalyzer"}) {
   TFile f(path, "recreate");
 
   TDirectory *dEvt = f.mkdir("hiEvtAnalyzer");
@@ -42,8 +48,7 @@ inline void MakeToyForest(const char *path) {
                "pclusterCompatibilityFilter/I");
   tSkim.Branch("pphfCoincFilter2Th4", &pphf, "pphfCoincFilter2Th4/I");
 
-  TDirectory *dJet = f.mkdir("akCs4PFJetAnalyzer");
-  dJet->cd();
+  f.cd();
   Int_t nref;
   Float_t rawpt[3], eta[3], phi[3], refpt[3];
   Float_t CHF[3], NHF[3], CEF[3], NEF[3], MUF[3];
@@ -69,6 +74,17 @@ inline void MakeToyForest(const char *path) {
   tJet.Branch("refparton_flavorForB", flav, "refparton_flavorForB[nref]/I");
   tJet.Branch("ngen", &ngen, "ngen/I");
   tJet.Branch("genpt", genpt, "genpt[ngen]/F");
+  Float_t geneta[1] = {0.5}, genphi[1] = {0.1};
+  tJet.Branch("geneta", geneta, "geneta[ngen]/F");
+  tJet.Branch("genphi", genphi, "genphi[ngen]/F");
+  Float_t jtpt[3];
+  tJet.Branch("jtpt", jtpt, "jtpt[nref]/F");
+  Int_t ncalo = 1;
+  Float_t calopt[1] = {35.0};
+  tJet.Branch("ncalo", &ncalo, "ncalo/I");
+  tJet.Branch("calopt", calopt, "calopt[ncalo]/F");
+  tJet.Branch("caloeta", geneta, "caloeta[ncalo]/F");
+  tJet.Branch("calophi", genphi, "calophi[ncalo]/F");
 
   const Float_t vzs[4] = {1.0, 20.0, 1.0, 1.0};
   const Int_t pphfs[4] = {1, 1, 0, 1};
@@ -85,6 +101,7 @@ inline void MakeToyForest(const char *path) {
     nref = 3;
     for (Int_t j = 0; j < 3; j++) {
       rawpt[j] = 40.0 - 10.0 * j;
+      jtpt[j] = 1.1 * rawpt[j];
       eta[j] = 0.5;
       phi[j] = 0.1;
       CHF[j] = 0.6;
@@ -122,8 +139,10 @@ inline void MakeToyForest(const char *path) {
   tEvt.Write();
   dSkim->cd();
   tSkim.Write();
-  dJet->cd();
-  tJet.Write();
+  for (const char *d : jetDirs) {
+    f.mkdir(d)->cd();
+    tJet.Write();
+  }
 }
 
 #endif

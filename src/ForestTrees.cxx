@@ -71,3 +71,31 @@ RecoJets::RecoJets(TTreeReader &r, bool isMC, const TString &flavorBranch)
     genpt.emplace(r, "genpt");
   }
 }
+
+void RecoJets::ReadJec(TChain *t, TTreeReader &r, bool forestPt,
+                       bool needArea) {
+  if (forestPt) {
+    RequireLeaf(t, "jtpt", "Float_t");
+    jtpt.emplace(r, "jtpt");
+  }
+  if (needArea) {
+    RequireLeaf(t, "jtarea", "Float_t");
+    area.emplace(r, "jtarea");
+  }
+}
+
+void RecoJets::ReadPopulation(TChain *t, TTreeReader &r, bool isMC) {
+  for (const char *b : {"calopt", "caloeta", "calophi"}) {
+    RequireLeaf(t, b, "Float_t");
+  }
+  calopt.emplace(r, "calopt");
+  caloeta.emplace(r, "caloeta");
+  calophi.emplace(r, "calophi");
+  if (isMC) {
+    for (const char *b : {"geneta", "genphi"}) {
+      RequireLeaf(t, b, "Float_t");
+    }
+    geneta.emplace(r, "geneta");
+    genphi.emplace(r, "genphi");
+  }
+}

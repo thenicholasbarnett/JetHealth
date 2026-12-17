@@ -24,30 +24,29 @@ int main() {
     MakeToyForest(input);
 
     // forest hiBin, the toy hiHF isn't from any real table
-    runJetHealth(input, output, 2024, "akCs4PFJetAnalyzer/t", -1,
-                 "pprimaryVertexFilter,pclusterCompatibilityFilter,"
-                 "pphfCoincFilter2Th4",
-                 "refparton_flavorForB", "forest");
+    JetHealthOptions opt;
+    opt.centTable = "forest";
+    runJetHealth(input, output, 2024, opt);
 
     TFile fo(output, "read");
     CHECK(!fo.IsZombie());
 
     // only event 0 survives
-    TH1D *hvz = (TH1D *)fo.Get("hvz");
+    TH1D *hvz = (TH1D *)fo.Get("akCs4PF/hvz");
     CHECK(hvz && hvz->GetEntries() == 1);
-    TH1D *hf = (TH1D *)fo.Get("hfilters");
+    TH1D *hf = (TH1D *)fo.Get("akCs4PF/hfilters");
     CHECK(hf->GetBinContent(4) == 4.0);
     CHECK(hf->GetBinContent(5) == 2.0);
 
     // 3 jets, 1 in the veto map
-    TH1D *hj = (TH1D *)fo.Get("hjets");
+    TH1D *hj = (TH1D *)fo.Get("akCs4PF/hjets");
     CHECK(hj->GetBinContent(1) == 6.0);
     CHECK(hj->GetBinContent(2) == 4.0);
 
     // 2 jets, 5 PF types each, weight 2
-    THnSparse *kin = (THnSparse *)fo.Get("hs_kin");
-    THnSparse *pf = (THnSparse *)fo.Get("hs_pfFrac");
-    THnSparse *resp = (THnSparse *)fo.Get("hs_response");
+    THnSparse *kin = (THnSparse *)fo.Get("akCs4PF/hs_kin");
+    THnSparse *pf = (THnSparse *)fo.Get("akCs4PF/hs_pfFrac");
+    THnSparse *resp = (THnSparse *)fo.Get("akCs4PF/hs_response");
     CHECK(kin && pf && resp);
     CHECK(kin->GetEntries() == 2);
     CHECK(pf->GetEntries() == 10);
@@ -63,7 +62,7 @@ int main() {
     CHECK(fl->GetBinContent(fl->GetXaxis()->FindBin(6)) == 2.0);
 
     // forest hiBin
-    TH1D *hd = (TH1D *)fo.Get("hhiBin_diff");
+    TH1D *hd = (TH1D *)fo.Get("akCs4PF/hhiBin_diff");
     CHECK(hd->GetBinContent(hd->FindBin(0.0)) == 2.0);
     fo.Close();
 
@@ -77,30 +76,73 @@ int main() {
       }
       std::fclose(ft);
     }
-    runJetHealth(input, output, 2024, "akCs4PFJetAnalyzer/t", -1,
-                 "pprimaryVertexFilter,pclusterCompatibilityFilter,"
-                 "pphfCoincFilter2Th4",
-                 "refparton_flavorForB", table);
+    opt.centTable = table;
+    runJetHealth(input, output, 2024, opt);
     TFile fc(output, "read");
-    TH1D *hc = (TH1D *)fc.Get("hhiBin_diff");
+    TH1D *hc = (TH1D *)fc.Get("akCs4PF/hhiBin_diff");
     CHECK(hc->GetBinContent(hc->FindBin(10.0)) == 2.0);
-    THnSparse *kc = (THnSparse *)fc.Get("hs_kin");
+    THnSparse *kc = (THnSparse *)fc.Get("akCs4PF/hs_kin");
     TH1D *kh = kc->Projection(3);
     CHECK(kh->GetBinContent(kh->FindBin(40.0)) == 4.0);
     fc.Close();
     // unmatched jet (30 GeV, pthat 50) dropped at 0.5 x pthat
-    runJetHealth(input, output, 2024, "akCs4PFJetAnalyzer/t", -1,
-                 "pprimaryVertexFilter,pclusterCompatibilityFilter,"
-                 "pphfCoincFilter2Th4",
-                 "refparton_flavorForB", "forest", 1.5, false, 0.5, 3.0);
+    opt.centTable = "forest";
+    opt.unmatchedMax = 0.5;
+    runJetHealth(input, output, 2024, opt);
     {
       TFile fu(output, "read");
-      THnSparse *ku = (THnSparse *)fu.Get("hs_kin");
+      THnSparse *ku = (THnSparse *)fu.Get("akCs4PF/hs_kin");
       CHECK(ku->GetEntries() == 1);
-      TH1D *hju = (TH1D *)fu.Get("hjets");
+      TH1D *hju = (TH1D *)fu.Get("akCs4PF/hjets");
       CHECK(hju->GetBinContent(3) == 2.0);
     }
     std::remove(table);
+
+    // OO: both collections, raw / jtpt / L2Rel, the rest isn't there
+    MakeToyForest(input, {"ak4PFJetAnalyzer", "akCs4PFJetAnalyzer"});
+    JetHealthOptions oo;
+    oo.population = true;
+    bool threw = false;
+    try {
+      runJetHealth(input, output, 2025, oo);
+    } catch (const std::invalid_argument &) {
+      threw = true; // OO or PbPb?
+    }
+    CHECK(threw);
+    oo.system = "OO";
+    // same events as above
+    oo.filters = "pprimaryVertexFilter,pphfCoincFilter2Th4";
+    runJetHealth(input, output, 2025, oo);
+    {
+      TFile f2(output, "read");
+      for (TString c : {"ak4PF", "akCs4PF"}) {
+        CHECK(((THnSparse *)f2.Get(c + "/hs_kin")));
+        THnSparse *rs = (THnSparse *)f2.Get(c + "/hs_response_stages");
+        THnSparse *st = (THnSparse *)f2.Get(c + "/hs_stages");
+        CHECK(rs && st);
+        TH1D *lv = rs->Projection(PopulationHists::kRSLevel);
+        CHECK(lv->GetBinContent(kLvRaw + 1) == 2.0);
+        CHECK(lv->GetBinContent(kLvForest + 1) == 2.0);
+        CHECK(lv->GetBinContent(kLvL1 + 1) == 0.0);
+        CHECK(lv->GetBinContent(kLvL2Rel + 1) == 2.0);
+        CHECK(lv->GetBinContent(kLvSmeared + 1) == 0.0);
+        CHECK(TString(rs->GetAxis(0)->GetBinLabel(kLvL1 + 1)) == "n/a");
+        CHECK(TString(rs->GetAxis(0)->GetBinLabel(kLvL2Rel + 1)) == "L2Rel");
+        // forest jtpt / pT^gen = 44 / 50
+        rs->GetAxis(0)->SetRange(kLvForest + 1, kLvForest + 1);
+        TH1D *r2 = rs->Projection(PopulationHists::kRSResp);
+        CHECK(std::fabs(r2->GetMean() - 0.88) < 0.02);
+        // hiBin 30 is 10-30%
+        TH1D *h2 = rs->Projection(PopulationHists::kRSHiBin);
+        CHECK(h2->GetBinContent(2) == 2.0);
+        THnSparse *pop = (THnSparse *)f2.Get(c + "/hs_population_PF");
+        CHECK(pop && f2.Get(c + "/hs_population_Calo") &&
+              f2.Get(c + "/hs_population_Gen") &&
+              f2.Get(c + "/hs_response_selection"));
+        // event veto on the axis: events 0 and 3
+        CHECK(pop->GetEntries() == 6);
+      }
+    }
 
     std::remove(input);
     std::remove(output);

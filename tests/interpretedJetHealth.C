@@ -16,16 +16,15 @@ void interpretedJetHealth() {
   const char *input = "test_interp_forest.root";
   const char *output = "test_interp_output.root";
   MakeToyForest(input);
-  runJetHealth(input, output, 2024, "akCs4PFJetAnalyzer/t", -1,
-               "pprimaryVertexFilter,pclusterCompatibilityFilter,"
-               "pphfCoincFilter2Th4",
-               "refparton_flavorForB", "forest");
+  JetHealthOptions opt;
+  opt.centTable = "forest";
+  runJetHealth(input, output, 2024, opt);
   bool ok = false;
   {
     TFile fo(output, "read");
-    auto *kin = (THnSparse *)fo.Get("hs_kin");
-    auto *pf = (THnSparse *)fo.Get("hs_pfFrac");
-    auto *resp = (THnSparse *)fo.Get("hs_response");
+    auto *kin = (THnSparse *)fo.Get("akCs4PF/hs_kin");
+    auto *pf = (THnSparse *)fo.Get("akCs4PF/hs_pfFrac");
+    auto *resp = (THnSparse *)fo.Get("akCs4PF/hs_response");
     // same as TestJetHealth: 2 jets, 5 PF types each, 1 matched
     ok = kin && pf && resp && kin->GetEntries() == 2 &&
          pf->GetEntries() == 10 && resp->GetEntries() == 1;
