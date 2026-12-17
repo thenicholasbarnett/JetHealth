@@ -195,6 +195,16 @@ Every quantity also gets a centrality grid in `<quantity>/grid/`, 2 rows x 3
 columns (inclusive | 0-10 | 10-30 / 30-50 | 50-70 | 70-90%), each cell the
 same plot as the single PNG.
 
+pp outputs (`info/system` = `pp`) have one centrality region,
+`<quantity>/inclusive/`, and no grid; the legend reads PYTHIA8 (MC) or the
+HLT path (data), ak4PF, no centrality line, and a `<year>ppRef` label gets a
+"<year> pp (5.36 TeV)" header. Mixing pp and PbPb outputs in one call is an
+error. `plotResponseFlavor` handles pp the same way.
+
+```sh
+./build/bin/plotPromptVsRereco -prompt ppRef_A.root -rereco ppRef_B.root -names A,B -label 2024ppRef
+```
+
 `-fit dgauss` uses the truncated double Gaussian instead (into `jes_dgauss/`,
 `jer_dgauss/`): two Gaussians over the central 95% of the response, as in
 L2Res `local/checks/PlotFinalResponseFit.C`, mean / sigma of the mixture with

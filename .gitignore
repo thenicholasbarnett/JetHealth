@@ -1,6 +1,8 @@
 # build outputs
 build/
 lib/
+# gcc specs written by cmake/CMSSWCompat.cmake at configure time
+cmake/.noannobin.specs
 
 # SCRAM source
 bin/*

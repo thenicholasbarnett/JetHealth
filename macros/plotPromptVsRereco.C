@@ -28,6 +28,8 @@
 //   <label>/pf_mean/   mean PF fraction (per type) vs raw pT
 //   <label>/pf_dist/   PF fraction distributions, unit area, two raw pT ranges
 // each also as a 2 row x 3 column centrality grid in <quantity>/grid/
+// pp outputs (info/system): one inclusive region, <quantity>/inclusive/, no
+// grid; all files must be the same system
 // JES = mean, JER = sigma / mean of a Gaussian fit to the response core
 // (gauss) or of the double Gaussian mixture (dgauss), nsbsw/fitting/GaussFits.h
 
@@ -92,6 +94,7 @@ double LegendX0(const std::vector<TString> &info, double x0) {
 
 struct SampleHists {
   bool isMC = false;
+  bool isPP = false;
   TString trigger; // info/trigger, "" if not there
   double nEvents = 0;
   // [eta][cent]
@@ -122,14 +125,15 @@ SampleHists ReadSample(const TString &path, int s) {
              path.Data()));
   }
 
+  SampleHists out;
+  out.isMC = resp != nullptr;
+  out.isPP = IsPP(fi);
   const auto &etas = EtaRegions();
-  const auto &cents = CentRegions();
+  const auto &cents = CentRegions(out.isPP);
   const std::vector<double> &gEdges = GenPtEdges();
   const int nGen = (int)gEdges.size() - 1;
   TAxis genBins(nGen, gEdges.data());
 
-  SampleHists out;
-  out.isMC = resp != nullptr;
   if (TNamed *tr = (TNamed *)fi->Get("info/trigger")) {
     out.trigger = tr->GetTitle();
   }
@@ -468,11 +472,12 @@ bool DrawGraphPanel(TwoPad &cv, const TString &name,
   return true;
 }
 
-// one plot as its own PNG and as cell c of a centrality grid
+// one plot as its own PNG and as cell c of a centrality grid (no grid in
+// pp: one centrality region)
 struct Out {
   TString dir;  // <outDir>/<quantity>
   TString stem; // file name without cent key
-  Grid *grid;
+  Grid *grid;   // nullptr: no grid
 };
 
 template <typename F>
@@ -483,10 +488,15 @@ void DrawBoth(const Out &o, const TString &centKey, size_t c, F draw) {
                       o.stem.Data(), centKey.Data()));
   }
   delete cv.c;
-  draw(o.grid->cells[c], o.stem + "_" + centKey + "_grid");
+  if (o.grid) {
+    draw(o.grid->cells[c], o.stem + "_" + centKey + "_grid");
+  }
 }
 
 void SaveGrid(const Out &o) {
+  if (!o.grid) {
+    return;
+  }
   o.grid->c->SaveAs(Form("%s/grid/%s_grid.png", o.dir.Data(), o.stem.Data()));
   delete o.grid->c;
   delete o.grid;
@@ -549,9 +559,13 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
     h.push_back(ReadSample(files[s], s));
   }
   const bool isMC = h[kPrompt].isMC;
+  const bool isPP = h[kPrompt].isPP;
   for (int s = 1; s < ns; s++) {
     if (h[s].isMC != isMC) {
       throw std::invalid_argument("ERROR: MC and data outputs mixed");
+    }
+    if (h[s].isPP != isPP) {
+      throw std::invalid_argument("ERROR: pp and PbPb outputs mixed");
     }
   }
   // same path in another menu (_v1 vs _v4) -> the name without _vN
@@ -579,15 +593,13 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
     outDir = "plots";
   }
   outDir += "/" + label;
-  // "2024PbPb" -> "2024 PbPb (5.36 TeV)", other labels (e.g. a 2023 vs 2024
-  // comparison) -> "PbPb (5.36 TeV)"
-  const TString right =
-      TPRegexp("^[0-9]{4}PbPb$").MatchB(label)
-          ? TString(label).ReplaceAll("PbPb", " PbPb") + " (5.36 TeV)"
-          : TString("PbPb (5.36 TeV)");
+  // "2024PbPb" -> "2024 PbPb (5.36 TeV)", "2024ppRef" -> "2024 pp (5.36
+  // TeV)", other labels (e.g. a 2023 vs 2024 comparison) -> the system only
+  const TString right = HeaderRight(label, isPP);
 
   const auto &etas = EtaRegions();
-  const auto &cents = CentRegions();
+  const auto &cents = CentRegions(isPP);
+  const bool grids = cents.size() > 1;
   const std::vector<double> &gEdges = GenPtEdges();
   const int nGen = (int)gEdges.size() - 1;
   const std::vector<double> &pfEdges = PFPtEdges();
@@ -600,20 +612,23 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
     dirs.insert(dirs.end(), {"response", "jes" + fitTag, "jer" + fitTag});
   }
   for (const TString &d : dirs) {
-    gSystem->mkdir(outDir + "/" + d + "/grid", true);
+    if (grids) {
+      gSystem->mkdir(outDir + "/" + d + "/grid", true);
+    }
     for (const auto &c : cents) {
       gSystem->mkdir(outDir + "/" + d + "/" + c.key, true);
     }
   }
   auto newOut = [&](const TString &d, const TString &stem) {
     return Out{outDir + "/" + d, stem,
-               new Grid(MakeGrid(stem + "_grid", nCol, nRow))};
+               grids ? new Grid(MakeGrid(stem + "_grid", nCol, nRow))
+                     : nullptr};
   };
 
   for (size_t e = 0; e < etas.size(); e++) {
     const TString &ek = etas[e].key;
     auto info = [&](size_t c) {
-      return InfoLines(etas[e], cents[c], isMC, trigger);
+      return InfoLines(etas[e], cents[c], isMC, trigger, isPP);
     };
 
     // raw pT per event, and unnormalized (rawpt_counts)

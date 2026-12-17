@@ -23,7 +23,8 @@
 //   width/     component sigma / mean vs pT^gen
 //   fraction/  narrow component fraction vs quark fraction of q + g
 // quark = d u s c b, gluon = g, from the response sparse's flavor axis
-// (unmatched to a parton not used).
+// (unmatched to a parton not used). pp outputs (info/system): one inclusive
+// centrality region, <dir>/inclusive/.
 
 #ifdef __CLING__
 // interpreted: no build needed, headers only
@@ -84,7 +85,8 @@ int KindOf(int flavorBin) {
 // [eta][cent][pT^gen bin][kind]
 using RespHists = std::vector<std::vector<std::vector<std::vector<TH1D *>>>>;
 
-RespHists ReadResponse(const TString &path) {
+// isPP: info/system is pp (one inclusive centrality region)
+RespHists ReadResponse(const TString &path, bool &isPP) {
   TFile *fi = TFile::Open(path, "read");
   if (!fi || fi->IsZombie()) {
     throw std::runtime_error(Form("ERROR: cannot open %s", path.Data()));
@@ -94,8 +96,9 @@ RespHists ReadResponse(const TString &path) {
     throw std::runtime_error(
         Form("ERROR: %s has no hs_response with a pT^gen axis", path.Data()));
   }
+  isPP = IsPP(fi);
   const auto &etas = EtaRegions();
-  const auto &cents = CentRegions();
+  const auto &cents = CentRegions(isPP);
   const std::vector<double> &gEdges = GenPtEdges();
   const int nGen = (int)gEdges.size() - 1;
   TAxis genBins(nGen, gEdges.data());
@@ -324,16 +327,16 @@ void AddPoint(TGraphErrors *g, double x, double y, double ey) {
 void plotResponseFlavor(TString input, TString label, TString sample,
                         TString outDir = "") {
   SetupPlotStyle();
-  RespHists h = ReadResponse(input);
+  bool isPP = false;
+  RespHists h = ReadResponse(input, isPP);
   if (outDir.IsNull()) {
     outDir = "plots";
   }
   outDir += "/" + label + "/flavor_" + sample;
-  const TString right =
-      TString(label).ReplaceAll("PbPb", " PbPb") + " (5.36 TeV)";
+  const TString right = HeaderRight(label, isPP);
 
   const auto &etas = EtaRegions();
-  const auto &cents = CentRegions();
+  const auto &cents = CentRegions(isPP);
   const std::vector<double> &gEdges = GenPtEdges();
   const int nGen = (int)gEdges.size() - 1;
 
@@ -344,7 +347,8 @@ void plotResponseFlavor(TString input, TString label, TString sample,
     }
     for (size_t e = 0; e < etas.size(); e++) {
       const TString &ek = etas[e].key;
-      std::vector<TString> info = InfoLines(etas[e], cents[c]);
+      std::vector<TString> info =
+          InfoLines(etas[e], cents[c], true, "", isPP);
       info.push_back(sample);
       const TString tag = Form("%s_%s_%s_%s", label.Data(), sample.Data(),
                                ek.Data(), ck.Data());
