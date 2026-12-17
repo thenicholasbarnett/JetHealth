@@ -129,7 +129,8 @@ TString DefaultCentTable(Int_t year, bool isMC) {
 }
 
 // pp, OO or PbPb
-TString ResolveSystem(const TString &system, bool hasHiBin, Int_t year) {
+TString ResolveSystem(const TString &system, bool hasHiBin,
+                      const TString &file, Int_t year) {
   if (system == "ion") {
     return "PbPb";
   }
@@ -140,7 +141,9 @@ TString ResolveSystem(const TString &system, bool hasHiBin, Int_t year) {
     throw std::invalid_argument(Form(
         "ERROR: system must be pp, OO, PbPb or auto, got %s", system.Data()));
   }
-  if (!hasHiBin) {
+  // some ppRef forests have the centrality block too, but no Cs jets
+  std::unique_ptr<TFile> f(TFile::Open(file));
+  if (!hasHiBin || !f || !f->Get(kJetTreeCs)) {
     return "pp";
   }
   if (year == 2023 || year == 2024) {
@@ -237,7 +240,11 @@ void RunCollection(const std::vector<TString> &files, const TString &jetTree,
   const std::vector<TString> filterNames = SplitComma(filters);
 
   auto evtChain = io::OpenChain(hin::tree::kEvent, files);
-  auto skimChain = io::OpenChain(hin::tree::kSkim, files);
+  // some forests have no skim tree, -filters none
+  std::unique_ptr<TChain> skimChain;
+  if (!filterNames.empty()) {
+    skimChain = io::OpenChain(hin::tree::kSkim, files);
+  }
   auto jetChain = io::OpenChain(jetTree, files);
 
   const bool isMC = io::HasLeaf(jetChain.get(), "refpt");
@@ -255,11 +262,16 @@ void RunCollection(const std::vector<TString> &files, const TString &jetTree,
   }
 
   EventInfo::Check(evtChain.get(), isMC, isIon);
-  EventFilters::Check(skimChain.get(), filterNames);
+  if (skimChain) {
+    EventFilters::Check(skimChain.get(), filterNames);
+  }
   RecoJets::Check(jetChain.get(), isMC, flavorBranch);
 
   TTreeReader evtR(evtChain.get());
-  TTreeReader skimR(skimChain.get());
+  TTreeReader skimR;
+  if (skimChain) {
+    skimR.SetTree(skimChain.get());
+  }
   TTreeReader jetR(jetChain.get());
   EventInfo evt(evtR, isMC, isIon);
   EventFilters fltr(skimR, filterNames);
@@ -393,7 +405,7 @@ void RunCollection(const std::vector<TString> &files, const TString &jetTree,
   PopulationEvent pe;
 
   const Long64_t nEntries = evtChain->GetEntries();
-  if (skimChain->GetEntries() != nEntries ||
+  if ((skimChain && skimChain->GetEntries() != nEntries) ||
       jetChain->GetEntries() != nEntries ||
       (hltChain && hltChain->GetEntries() != nEntries) ||
       (ggChain && ggChain->GetEntries() != nEntries)) {
@@ -454,7 +466,9 @@ void RunCollection(const std::vector<TString> &files, const TString &jetTree,
     }
 
     // skim filters
-    ReadEntry(skimR, i);
+    if (skimChain) {
+      ReadEntry(skimR, i);
+    }
     bool pass = true;
     for (size_t k = 0; k < fltr.flags.size(); k++) {
       if (**fltr.flags[k] == 1) {
@@ -686,7 +700,7 @@ void runJetHealth(TString input, TString output, Int_t year,
   const TString system = ResolveSystem(
       opt.system,
       io::HasLeaf(io::OpenChain(hin::tree::kEvent, files).get(), "hiBin"),
-      year);
+      files.front(), year);
   const std::vector<TString> jetTrees =
       opt.jets == "auto" ? DefaultJetTrees(system, files.front())
                          : SplitComma(opt.jets);

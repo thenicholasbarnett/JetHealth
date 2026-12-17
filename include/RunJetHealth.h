@@ -10,8 +10,8 @@
 #include "nsbsw/hin/Forest.h"
 
 struct JetHealthOptions {
-  // pp, OO, PbPb (= ion), or auto: pp if the HiTree has no hiBin, else PbPb
-  // for 2023 and 2024. 2025 ion forests need it spelled out.
+  // pp, OO, PbPb (= ion), or auto: pp if there is no hiBin or no Cs jets,
+  // else PbPb for 2023 and 2024. 2025 ion forests need it spelled out.
   // pp: AK4CHS jet ID, no centrality (the hiBin axes are filled with 0, the
   // centrality hists aren't written)
   TString system = "auto";

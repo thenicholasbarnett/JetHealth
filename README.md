@@ -85,10 +85,10 @@ root -l -b -q 'macros/runJetHealth.C("forest.root", "out.root", 2024)'
 | `-input` | | one forest `.root` or a file list |
 | `-output` | | output ROOT file |
 | `-year` | | `2023`, `2024` or `2025`, picks the jet veto map and corrections |
-| `-system` | `auto` | `pp`, `OO`, `PbPb` (or `ion`). `auto`: `pp` if the HiTree has no `hiBin`, else `PbPb` for 2023 / 2024. 2025 ion forests need it |
+| `-system` | `auto` | `pp`, `OO`, `PbPb` (or `ion`). `auto`: `pp` if the forest has no `hiBin` or no `akCs4PF` jets, else `PbPb` for 2023 / 2024. 2025 ion forests need it |
 | `-jets` | `auto` | jet trees, comma separated; `auto` = `akCs4PFJetAnalyzer/t` (PbPb), `ak4PFJetAnalyzer/t` (pp), whichever of the two the forest has (OO) |
 | `-maxevents` | `-1` | |
-| `-filters` | `auto` | skim branches, ANDed, `none` = off; `auto` = `pprimaryVertexFilter,pclusterCompatibilityFilter,pphfCoincFilter2Th4` (PbPb), `pprimaryVertexFilter` (pp, OO) |
+| `-filters` | `auto` | skim branches, ANDed, `none` = off (needed if the forest has no skim tree); `auto` = `pprimaryVertexFilter,pclusterCompatibilityFilter,pphfCoincFilter2Th4` (PbPb), `pprimaryVertexFilter` (pp, OO) |
 | `-flavor` | `refparton_flavorForB` | MC flavor branch |
 | `-centtable` | `auto` | `auto`, `forest` or a table file, see Centrality |
 | `-spike` | `1.5` | MC pthat spike cut factor, `0` = off |
