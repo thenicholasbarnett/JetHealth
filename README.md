@@ -195,6 +195,14 @@ batches of 100, 8 in parallel, zombie check):
 bash condor/batch_hadd.sh MC_prompt_2024PbPb.root "/eos/.../MC_prompt_2024PbPb/<timestamp>/output_*.root" 100 8 -z
 ```
 
+Only need the corrected pT plots? `mergeStages` is much lighter: it keeps
+`hs_stages`, `hs_response_stages`, the 1D hists and `info/`, and leaves out the
+big sparses.
+
+```sh
+root -l -b -q 'macros/mergeStages.C("/eos/.../<timestamp>/output_*.root", "out.root")'
+```
+
 ## Plotting
 
 ```sh

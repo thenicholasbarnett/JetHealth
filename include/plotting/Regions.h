@@ -45,7 +45,7 @@ inline TDirectory *CollectionDir(TFile *f, const TString &collection = "") {
   }
   for (TObject *k : *f->GetListOfKeys()) {
     TDirectory *d = f->GetDirectory(k->GetName());
-    if (d && d->Get("hs_kin")) {
+    if (d && (d->Get("hs_kin") || d->Get("hs_stages"))) {
       return d;
     }
   }

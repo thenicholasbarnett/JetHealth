@@ -70,7 +70,7 @@ inline PlotInput OpenOutput(const TString &path,
   in.collection = CollectionOf(in.dir);
   in.trigger = InfoText(in.dir, "trigger", "none");
   in.filters = InfoText(in.dir, "filters");
-  in.isMC = in.dir->Get("hs_response") != nullptr;
+  in.isMC = in.dir->Get("hs_response_stages") || in.dir->Get("hs_response");
   const TString year = InfoText(in.dir, "year");
   in.header = (year.IsNull() ? "" : year + " ") + in.system + " (5.36 TeV)";
   return in;
@@ -85,7 +85,7 @@ inline std::vector<TString> CollectionsIn(const TString &path) {
   }
   for (TObject *k : *f->GetListOfKeys()) {
     TDirectory *d = f->GetDirectory(k->GetName());
-    if (d && d->Get("hs_kin")) {
+    if (d && (d->Get("hs_kin") || d->Get("hs_stages"))) {
       out.push_back(k->GetName());
     }
   }
