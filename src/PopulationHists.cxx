@@ -301,8 +301,7 @@ void PopulationHists::FillMatched(THnSparseD *h, const PopulationEvent &e,
 
 void PopulationHists::Write(TDirectory *dir) const {
   TDirectory::TContext ctx(dir);
-  for (THnSparseD *h :
-       {stages, respStages, popPF, popCalo, popGen, respSel}) {
+  for (THnSparseD *h : {stages, respStages, popPF, popCalo, popGen, respSel}) {
     if (h) {
       h->Write();
     }

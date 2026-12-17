@@ -133,8 +133,8 @@ private:
   bool isMC_;
   Double_t coneR_;
 
-  void FillMatched(THnSparseD *h, const PopulationEvent &e,
-                   const JetList &jets, const VetoMaps &maps,
+  void FillMatched(THnSparseD *h, const PopulationEvent &e, const JetList &jets,
+                   const VetoMaps &maps,
                    const std::array<Double_t, kNMaps> &vetoPt, bool isGen);
 };
 

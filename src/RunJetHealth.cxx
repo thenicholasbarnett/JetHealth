@@ -170,8 +170,8 @@ std::vector<TString> DefaultJetTrees(const TString &system,
     }
   }
   if (out.empty()) {
-    throw std::runtime_error(Form("ERROR: no %s or %s in %s", kJetTreePP,
-                                  kJetTreeCs, file.Data()));
+    throw std::runtime_error(
+        Form("ERROR: no %s or %s in %s", kJetTreePP, kJetTreeCs, file.Data()));
   }
   return out;
 }
@@ -323,10 +323,9 @@ void RunCollection(const std::vector<TString> &files, const TString &jetTree,
                  (jsonDir + "jetid.json").Data(),
                  (jsonDir + VetoMapFile(year)).Data());
 
-  const VetoMaps maps(isIon ? JetSelector::System::Ion
-                            : JetSelector::System::pp,
-                      (jsonDir + "jetid.json").Data(),
-                      (jsonDir + VetoMapFile(year)).Data());
+  const VetoMaps maps(
+      isIon ? JetSelector::System::Ion : JetSelector::System::pp,
+      (jsonDir + "jetid.json").Data(), (jsonDir + VetoMapFile(year)).Data());
 
   // centrality: "forest" = forest hiBin, "auto" = year default if present;
   // none in pp
@@ -554,9 +553,8 @@ void RunCollection(const std::vector<TString> &files, const TString &jetTree,
         }
       }
       const Float_t pt1 = lead < 0 ? 0 : jt.rawpt[lead];
-      const bool spike =
-          lead >= 0 && IsSpike(pt1, (*jt.refpt)[lead], gen1, ph, spikeFactor,
-                               opt.spikeUnmatched);
+      const bool spike = lead >= 0 && IsSpike(pt1, (*jt.refpt)[lead], gen1, ph,
+                                              spikeFactor, opt.spikeUnmatched);
       if (ph > 0) {
         hists.leadOverPthat->Fill(ph, pt1 / ph, w);
       }
@@ -626,10 +624,11 @@ void RunCollection(const std::vector<TString> &files, const TString &jetTree,
   info->cd();
   TNamed("GlobalTag", gt.Data()).Write();
   TNamed("system", system.Data()).Write();
+  TNamed("year", Form("%d", year)).Write();
   TNamed("jetTree", jetTree.Data()).Write();
   TNamed("filters", filters.Data()).Write();
   TNamed("trigger", trigger.Data()).Write();
-  TNamed("centrality", !isIon  ? "none (pp)"
+  TNamed("centrality", !isIon ? "none (pp)"
                        : cent ? centTable.Data()
                               : "forest hiBin")
       .Write();
@@ -641,8 +640,8 @@ void RunCollection(const std::vector<TString> &files, const TString &jetTree,
                         std::make_pair("JERScaleFactor", jecFiles.jerSF)}) {
     const bool used = isMC ? TString(f.first) != "L2Residual"
                            : !TString(f.first).BeginsWith("JER");
-    TNamed(f.first, used && !f.second.IsNull() ? gSystem->BaseName(f.second)
-                                               : "none")
+    TNamed(f.first,
+           used && !f.second.IsNull() ? gSystem->BaseName(f.second) : "none")
         .Write();
   }
   const LeadingJetCuts &lc = opt.leading;
@@ -675,8 +674,8 @@ void RunCollection(const std::vector<TString> &files, const TString &jetTree,
     TNamed("flavorBranch", flavorBranch.Data()).Write();
   }
 
-  std::cout << "runJetHealth: " << nPass << " / " << nLoop
-            << " events passed, " << collection << "\n";
+  std::cout << "runJetHealth: " << nPass << " / " << nLoop << " events passed, "
+            << collection << "\n";
 }
 
 } // namespace
@@ -692,9 +691,9 @@ void runJetHealth(TString input, TString output, Int_t year,
       opt.jets == "auto" ? DefaultJetTrees(system, files.front())
                          : SplitComma(opt.jets);
   const TString filters =
-      opt.filters != "auto" ? opt.filters
-                            : TString(system == "PbPb" ? kFiltersIon
-                                                       : kFiltersPP);
+      opt.filters != "auto"
+          ? opt.filters
+          : TString(system == "PbPb" ? kFiltersIon : kFiltersPP);
 
   Ssiz_t sl = output.Last('/');
   if (sl != kNPOS) {

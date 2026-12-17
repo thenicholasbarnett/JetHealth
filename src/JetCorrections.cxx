@@ -41,8 +41,9 @@ JecFiles DefaultJecFiles(const TString &system, Int_t year, Int_t cone) {
     f.l1 = pick({"2024ppRef/Prompt24HIpp_V1_MC_L1FastJet_AK%dPF.txt"});
     f.l2rel = pick({"2024ppRef/Prompt24HIpp_V2_MC_L2Relative_AK%dPF.txt"});
     // ak4: the preliminary files L2Res runPopulation used
-    f.l2res = pick({"2024ppRef/L2Residual_jme_fineeta4_v110_ak%dPF_eta_norm.txt",
-                    "2024ppRef/Prompt24HIpp_V1_DATA_L2Residual_AK%dPF.txt"});
+    f.l2res =
+        pick({"2024ppRef/L2Residual_jme_fineeta4_v110_ak%dPF_eta_norm.txt",
+              "2024ppRef/Prompt24HIpp_V1_DATA_L2Residual_AK%dPF.txt"});
     f.jerRes = pick({"2024ppRef/ptres_v110_ak%dPF_eta_ptresolution.txt"});
     f.jerSF = pick({"2024ppRef/2024ppref_V4_sf_dijetjerc_fineeta4_v110_ak%dPF_"
                     "eta_jer_norm.txt"});
@@ -198,5 +199,7 @@ Float_t JetCorrections::Final(const LevelPts &pts) const {
   if (l != kLvL2Res || pts[l] >= 0) {
     return pts[l];
   }
-  return has_[kLvL2Rel] ? pts[kLvL2Rel] : has_[kLvL1] ? pts[kLvL1] : pts[kLvRaw];
+  return has_[kLvL2Rel] ? pts[kLvL2Rel]
+         : has_[kLvL1]  ? pts[kLvL1]
+                        : pts[kLvRaw];
 }
