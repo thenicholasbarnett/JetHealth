@@ -204,7 +204,8 @@ bash condor/batch_hadd.sh MC_prompt_2024PbPb.root "/eos/.../MC_prompt_2024PbPb/<
   -names "prompt,rereco prompt GT,rereco offline GT" -label 2024PbPb -output plots/data
 ```
 
-Any two outputs compare the same way, e.g. 2023 vs 2024 of one version (the
+One output on its own (no `-rereco`) gets the same plots without the ratio
+pad. Any two outputs compare the same way, e.g. 2023 vs 2024 of one version (the
 ratio is / the first `-names` entry; a label that isn't `<year>PbPb` gets a
 plain "PbPb (5.36 TeV)" header, and a trigger that differs only in `_vN` is
 shown without it):

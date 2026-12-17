@@ -4,6 +4,7 @@
 //
 // ./build/bin/plotPromptVsRereco -prompt prompt.root -rereco rereco.root
 //   -label 2024PbPb
+//   # without -rereco: prompt alone, no ratio pad (default name = label)
 //   # -rereco a.root,b.root for more than one, -names prompt,a,b for the
 //   #   legend (default prompt, rereco[ 1, 2, ...])
 //   # -output dir (default plots)
@@ -279,6 +280,39 @@ TString RatioTitle(const TString &first) {
   return "/ " + first(0, first.First(' '));
 }
 
+// main + ratio pad, or one square pad for a single sample (ratio nullptr)
+TwoPad MakePads(const TString &name, int ns) {
+  if (ns > 1) {
+    return MakeSquareTwoPad(name);
+  }
+  TwoPad cv;
+  cv.c = MakeSquareCanvas(name);
+  cv.main = cv.c;
+  return cv;
+}
+
+// main pad axes, with the x axis if there's no ratio pad
+void TuneTop(const TwoPad &cv, TH1 *h, const TString &xTitle,
+             const TString &yTitle) {
+  if (cv.ratio) {
+    TuneMain(h, yTitle);
+    return;
+  }
+  TuneSingle(h, xTitle, yTitle);
+  if (cv.main->GetLogx()) {
+    h->GetXaxis()->SetMoreLogLabels();
+    h->GetXaxis()->SetNoExponent();
+  }
+}
+
+void HeaderTop(const TwoPad &cv, const TString &right) {
+  if (cv.ratio) {
+    DrawHeader(cv.main, right, 0.045 * SquareMainTextScale());
+  } else {
+    DrawHeader(cv.main, right, 0.035, 0.935);
+  }
+}
+
 // all samples' hists on top, each / prompt below, into cv's pads
 bool DrawHistPanel(TwoPad &cv, const TString &name,
                    const std::vector<TH1D *> &hIn,
@@ -312,7 +346,7 @@ bool DrawHistPanel(TwoPad &cv, const TString &name,
   if (yMax <= 0) {
     return false;
   }
-  TuneMain(h[kPrompt], yTitle);
+  TuneTop(cv, h[kPrompt], xTitle, yTitle);
   if (logy) {
     h[kPrompt]->GetYaxis()->SetRangeUser(0.5 * yMin, 50.0 * yMax);
   } else {
@@ -329,11 +363,15 @@ bool DrawHistPanel(TwoPad &cv, const TString &name,
   TLegend *leg =
       InfoLegend(FrameX(cv.main, LegendX0(info, 0.42)), 0.87,
                  FrameX(cv.main, 1.0), 0.042 * ts, 0.034 * ts, info, ns);
-  for (int s = 0; s < ns; s++) {
+  // a single sample is named by the info lines
+  for (int s = 0; s < ns && ns > 1; s++) {
     leg->AddEntry(h[s], names[s], "l");
   }
   leg->Draw();
-  DrawHeader(cv.main, right, 0.045 * ts);
+  HeaderTop(cv, right);
+  if (!cv.ratio) {
+    return true;
+  }
 
   cv.ratio->cd();
   cv.ratio->SetLogx(logx);
@@ -409,7 +447,7 @@ bool DrawGraphPanel(TwoPad &cv, const TString &name,
   cv.main->SetLogx();
   TH1D *frame = new TH1D(name + "_frame", "", 1, xLo, xHi);
   frame->SetDirectory(nullptr);
-  TuneMain(frame, yTitle);
+  TuneTop(cv, frame, xTitle, yTitle);
   // room above for the legend
   const double span = std::max(hi - lo, 0.02);
   frame->GetYaxis()->SetRangeUser(lo - 0.1 * span, hi + 1.2 * span);
@@ -432,11 +470,15 @@ bool DrawGraphPanel(TwoPad &cv, const TString &name,
   TLegend *leg =
       InfoLegend(FrameX(cv.main, LegendX0(info, 0.40)), 0.87,
                  FrameX(cv.main, 1.0), 0.042 * ts, 0.034 * ts, info, ns);
-  for (int s = 0; s < ns; s++) {
+  // a single sample is named by the info lines
+  for (int s = 0; s < ns && ns > 1; s++) {
     leg->AddEntry(g[s], names[s], "p");
   }
   leg->Draw();
-  DrawHeader(cv.main, right, 0.045 * ts);
+  HeaderTop(cv, right);
+  if (!cv.ratio) {
+    return true;
+  }
 
   // ratio where both have a point at the same x
   std::vector<TGraphErrors *> r;
@@ -541,11 +583,12 @@ struct Out {
   TString dir;  // <outDir>/<quantity>
   TString stem; // file name without cent key
   Grid *grid;   // nullptr: no grid
+  int ns;
 };
 
 template <typename F>
 void DrawBoth(const Out &o, const TString &centKey, size_t c, F draw) {
-  TwoPad cv = MakeSquareTwoPad(o.stem + "_" + centKey);
+  TwoPad cv = MakePads(o.stem + "_" + centKey, o.ns);
   if (draw(cv, o.stem + "_" + centKey)) {
     cv.c->SaveAs(Form("%s/%s/%s_%s.png", o.dir.Data(), centKey.Data(),
                       o.stem.Data(), centKey.Data()));
@@ -607,7 +650,7 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
   const int ns = (int)files.size();
   std::vector<TString> sampleNames = split(names);
   if (sampleNames.empty()) {
-    sampleNames.push_back("prompt");
+    sampleNames.push_back(ns > 1 ? "prompt" : label);
     for (int s = 1; s < ns; s++) {
       sampleNames.push_back(ns == 2 ? TString("rereco") : Form("rereco %d", s));
     }
@@ -664,7 +707,7 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
 
   const auto &etas = EtaRegions();
   const auto &cents = CentRegions(isPP);
-  const bool grids = cents.size() > 1;
+  const bool grids = cents.size() > 1 && ns > 1;
   const std::vector<double> &gEdges = GenPtEdges();
   const int nGen = (int)gEdges.size() - 1;
   const std::vector<double> &pfEdges = PFPtEdges();
@@ -687,7 +730,8 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
   auto newOut = [&](const TString &d, const TString &stem) {
     return Out{outDir + "/" + d, stem,
                grids ? new Grid(MakeGrid(stem + "_grid", nCol, nRow))
-                     : nullptr};
+                     : nullptr,
+               ns};
   };
 
   // hiHF, unit area (incl. overflow), dashed at the centrality class edges
@@ -745,7 +789,7 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
       const bool logx = v % 2, logy = v < 2;
       const TString stem = Form("hihf_%s%s%s", label.Data(),
                                 logx ? "_logx" : "", logy ? "" : "_liny");
-      TwoPad cv = MakeSquareTwoPad(stem);
+      TwoPad cv = MakePads(stem, ns);
       // linear y in 10^{-3} GeV^{-1}, so the labels clear the title
       std::vector<TH1D *> hy = hf;
       if (!logy) {
@@ -777,7 +821,9 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
               xLabeled = x;
             }
             DrawCentEdge(cv.main, x, col, lab ? Form("%d%%", b / 2) : "");
-            DrawCentEdge(cv.ratio, x, col, "");
+            if (cv.ratio) {
+              DrawCentEdge(cv.ratio, x, col, "");
+            }
           }
         }
         cv.c->SaveAs(Form("%s/hihf/%s.png", outDir.Data(), stem.Data()));
@@ -986,8 +1032,8 @@ std::string getFlag(int argc, char *argv[], const std::string &flag,
 
 int main(int argc, char *argv[]) {
   static const char *const kUsage =
-      "Usage: plotPromptVsRereco -prompt prompt.root -rereco "
-      "rereco.root[,b.root]"
+      "Usage: plotPromptVsRereco -prompt prompt.root [-rereco "
+      "rereco.root[,b.root]]"
       " -label 2024PbPb [-names prompt,rereco[,b]] [-output dir]"
       " [-fit gauss|dgauss] [-only rawpt,rawpt_counts,response,jes,pf,hihf]"
       " [-collection ak4PF]\n";
@@ -1000,7 +1046,7 @@ int main(int argc, char *argv[]) {
   std::string only = getFlag(argc, argv, "-only");
   std::string names = getFlag(argc, argv, "-names");
   std::string collection = getFlag(argc, argv, "-collection");
-  if (prompt.empty() || rereco.empty() || label.empty()) {
+  if (prompt.empty() || label.empty()) {
     std::cerr << kUsage;
     return 1;
   }

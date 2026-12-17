@@ -83,11 +83,11 @@ inline const std::vector<Region> &CentRegions(bool pp = false) {
 }
 
 // header right of the frame: "2024PbPb" -> "2024 PbPb (5.36 TeV)",
-// "2024ppRef" -> "2024 pp (5.36 TeV)", any other label -> the system only
+// "2024ppRef_MC" -> "2024 pp (5.36 TeV)", any other label -> the system only
 inline TString HeaderRight(const TString &label, const TString &system) {
-  TObjArray *m = TPRegexp("^([0-9]{4}) ?(PbPb|OO|ppRef|pp)$").MatchS(label);
+  TObjArray *m = TPRegexp("^([0-9]{4}) ?(PbPb|OO|ppRef|pp)(_.*)?$").MatchS(label);
   TString year;
-  if (m->GetEntries() == 3) {
+  if (m->GetEntries() >= 3) {
     year = ((TObjString *)m->At(1))->GetString() + " ";
   }
   delete m;
