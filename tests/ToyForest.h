@@ -25,7 +25,7 @@ inline void MakeToyForest(const char *path,
 
   TDirectory *dEvt = f.mkdir("hiEvtAnalyzer");
   dEvt->cd();
-  Float_t vz, weight, pthat, hiHF;
+  Float_t vz, weight, pthat, hiHF, hiHF_pf = 246.0;
   Int_t hiBin;
   TTree tEvt("HiTree", "");
   tEvt.Branch("vz", &vz, "vz/F");
@@ -33,6 +33,7 @@ inline void MakeToyForest(const char *path,
   tEvt.Branch("weight", &weight, "weight/F");
   tEvt.Branch("pthat", &pthat, "pthat/F");
   tEvt.Branch("hiHF", &hiHF, "hiHF/F");
+  tEvt.Branch("hiHF_pf", &hiHF_pf, "hiHF_pf/F");
   UInt_t run = 1, lumi = 1;
   ULong64_t evtNum = 0;
   tEvt.Branch("run", &run, "run/i");

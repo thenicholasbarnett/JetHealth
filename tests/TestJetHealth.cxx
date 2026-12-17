@@ -132,7 +132,9 @@ int main() {
         rs->GetAxis(0)->SetRange(kLvForest + 1, kLvForest + 1);
         TH1D *r2 = rs->Projection(PopulationHists::kRSResp);
         CHECK(std::fabs(r2->GetMean() - 0.88) < 0.02);
-        // hiBin 30 is 10-30%
+        // OO table on hiHF_pf: 246 is hiBin 24, 10-30% (hiHF would be 0)
+        TH1D *hb = (TH1D *)f2.Get(c + "/hhiBin_diff");
+        CHECK(hb->GetBinContent(hb->FindBin(24.0 - 30.0)) == 2.0);
         TH1D *h2 = rs->Projection(PopulationHists::kRSHiBin);
         CHECK(h2->GetBinContent(2) == 2.0);
         THnSparse *pop = (THnSparse *)f2.Get(c + "/hs_population_PF");

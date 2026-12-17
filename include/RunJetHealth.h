@@ -27,8 +27,8 @@ struct JetHealthOptions {
   TString flavorBranch = nsbsw::hin::kFlavorBranch;
   // HFtowers table file to recompute the centrality bin from hiHF, "forest" =
   // the forest's hiBin, "auto" = data/centrality/<GT>.txt for 2023 / 2024
-  // PbPb (MC: the year's prompt GT, data: 170X_dataRun3_v3), else the
-  // forest's hiBin
+  // PbPb (MC: the year's prompt GT, data: 170X_dataRun3_v3), the OO data
+  // table (on hiHF_pf) for OO, else the forest's hiBin
   TString centTable = "auto";
   // MC pthat spike cut factor (DiJetJERC), <= 0 = off; spikeUnmatched also
   // drops an unmatched leading jet > factor x pthat

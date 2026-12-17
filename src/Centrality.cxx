@@ -13,6 +13,10 @@ CentralityTable::CentralityTable(const TString &path) : path_(path) {
   }
   std::string line;
   while (std::getline(in, line)) {
+    if (line.rfind("# variable ", 0) == 0) {
+      variable_ = TString(line.substr(11).c_str()).Strip(TString::kBoth);
+      continue;
+    }
     if (line.empty() || line[0] == '#') {
       continue;
     }

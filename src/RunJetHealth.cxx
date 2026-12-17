@@ -117,9 +117,13 @@ TString ResolveTrigger(TChain *t, const TString &name) {
   return found.front();
 }
 
-// HFtowers table: MC from the year's prompt GT, data from the offline GT
+// OO: the OO data table, on hiHF_pf (the forests' hiBin isn't OO centrality).
+// PbPb, HFtowers: MC from the year's prompt GT, data from the offline GT
 // (Run3v1302x04, both years; the 2024 prompt GT has a 2015 express table)
-TString DefaultCentTable(Int_t year, bool isMC) {
+TString DefaultCentTable(const TString &system, Int_t year, bool isMC) {
+  if (system == "OO") {
+    return TString(ANALYSIS_DIR) + "/data/centrality/OO2025_data_hiHF_pf.txt";
+  }
   const char *gt = "170X_dataRun3_v3";
   if (isMC) {
     gt = year == 2023 ? "132X_mcRun3_2023_realistic_HI_v10"
@@ -343,11 +347,11 @@ void RunCollection(const std::vector<TString> &files, const TString &jetTree,
   // none in pp
   if (!isIon) {
     centTable = "none";
-  } else if (centTable == "auto" && (system == "OO" || year > 2024)) {
+  } else if (centTable == "auto" && system == "PbPb" && year > 2024) {
     // no table of our own yet
     centTable = "forest";
   } else if (centTable == "auto") {
-    centTable = DefaultCentTable(year, isMC);
+    centTable = DefaultCentTable(system, year, isMC);
     if (gSystem->AccessPathName(centTable)) {
       std::cout << "runJetHealth: WARNING no " << centTable
                 << ", using the forest hiBin\n";
@@ -363,6 +367,16 @@ void RunCollection(const std::vector<TString> &files, const TString &jetTree,
   if (isIon && centTable != "forest") {
     cent = std::make_unique<CentralityTable>(centTable);
   }
+  // HF energy the centrality is from, also what hhiHF gets
+  std::unique_ptr<TTreeReaderValue<Float_t>> hfV;
+  if (isIon) {
+    const TString hf = cent ? cent->Variable() : TString("hiHF");
+    if (hf != "hiHF") {
+      io::RequireLeaf(evtChain.get(), hf, "Float_t");
+      hfV = std::make_unique<TTreeReaderValue<Float_t>>(evtR, hf);
+    }
+  }
+  auto HF = [&]() { return hfV ? **hfV : **evt.hiHF; };
 
   // MC jets far above pthat, before the spike cut, to see what the spikes are
   struct SpikeJet {
@@ -490,7 +504,7 @@ void RunCollection(const std::vector<TString> &files, const TString &jetTree,
     ReadEntry(jetR, i);
     // pp: no centrality, every hiBin axis gets 0
     const Int_t forestHiBin = isIon ? **evt.hiBin : 0;
-    const Int_t hiBin = cent ? cent->Bin(**evt.hiHF) : forestHiBin;
+    const Int_t hiBin = cent ? cent->Bin(HF()) : forestHiBin;
 
     // corrected pT: before the raw pT event veto below, the sparses carry
     // the event veto themselves
@@ -597,7 +611,7 @@ void RunCollection(const std::vector<TString> &files, const TString &jetTree,
       hists.hiBin->Fill(hiBin, w);
       hists.hiBinForest->Fill(forestHiBin, w);
       hists.hiBinDiff->Fill(hiBin - forestHiBin, w);
-      hists.hiHF->Fill(**evt.hiHF, w);
+      hists.hiHF->Fill(HF(), w);
     }
     if (isMC) {
       hists.pthat->Fill(**evt.pthat, w);
@@ -637,6 +651,9 @@ void RunCollection(const std::vector<TString> &files, const TString &jetTree,
     }
   }
 
+  if (hfV) {
+    hists.hiHF->GetXaxis()->SetTitle(cent->Variable() + " (GeV)");
+  }
   hists.Write(dir);
   popHists.Write(dir);
   TDirectory *info = dir->mkdir("info");

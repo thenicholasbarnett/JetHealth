@@ -337,15 +337,15 @@ with one table, same as CMSSW's `CentralityBinProducer`:
 - `-centtable table.txt`: that table, a bare name is looked up in
   `data/centrality/`
 
-The 2025 OO MC forests' `hiBin` isn't OO centrality (every event lands in
-45-100%). `OO2025_PYTHIA_HIJING_hiHF.txt` is the `hiHF` percentiles of one
-forest of that MC (50k events, minimum bias in impact parameter), made with
-`makeCentralityTable`. It has no efficiency correction and isn't official, so
-it's not the default:
+OO: the forests' `hiBin` isn't OO centrality (in the 2025 OO MC every event
+lands in 45-100%), so `auto` uses `OO2025_data_hiHF_pf.txt`, the OO data table
+from [cmsdijet](https://github.com/ahingrajiya/cmsdijet/blob/main/src/Centrality.cc),
+for data and MC. Its edges are for `hiHF_pf`, not `hiHF`: a `# variable NAME`
+line in a table file says which HiTree branch it's for (default `hiHF`).
 
-```sh
-./build/bin/runJetHealth -input OO_MC.txt -output OO_MC.root -year 2025 -system OO -centtable OO2025_PYTHIA_HIJING_hiHF.txt
-```
+`makeCentralityTable` makes a table from the `hiHF` percentiles of a minimum
+bias sample; `OO2025_PYTHIA_HIJING_hiHF.txt` is one, kept for outputs that
+used it.
 
 Tables are 200 `bin_edge`s, most central first. Get them on lxplus (cmsenv)
 from the conditions DB:
