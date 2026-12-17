@@ -8,8 +8,8 @@
 //   #   legend (default prompt, rereco[ 1, 2, ...])
 //   # -output dir (default plots)
 //   # -fit gauss|dgauss (JES / JER, default gauss)
-//   # -only rawpt,rawpt_counts,response,jes,pf (default all; jes makes JES
-//   #   and JER)
+//   # -only rawpt,rawpt_counts,response,jes,pf,hihf (default all; jes makes
+//   #   JES and JER)
 //
 // Interpreted:
 //
@@ -27,6 +27,8 @@
 //   <label>/jer[_dgauss]/  JER vs pT^gen
 //   <label>/pf_mean/   mean PF fraction (per type) vs raw pT
 //   <label>/pf_dist/   PF fraction distributions, unit area, two raw pT ranges
+//   <label>/hihf/      hiHF, unit area, centrality class edges of each
+//                      sample's info/centrality table (not per eta / cent)
 // each also as a 2 row x 3 column centrality grid in <quantity>/grid/
 // pp outputs (info/system): one inclusive region, <quantity>/inclusive/, no
 // grid; all files must be the same system
@@ -38,7 +40,10 @@
 // clang-format off
 R__ADD_INCLUDE_PATH(include)
 R__ADD_INCLUDE_PATH(external)
+R__ADD_INCLUDE_PATH(src)
 // clang-format on
+#define ANALYSIS_DIR "."
+#include "Centrality.cxx"
 #endif
 
 #include "TAxis.h"
@@ -46,6 +51,7 @@ R__ADD_INCLUDE_PATH(external)
 #include "TGraphErrors.h"
 #include "TH1D.h"
 #include "TH2D.h"
+#include "TLatex.h"
 #include "THnSparse.h"
 #include "TLine.h"
 #include "TMath.h"
@@ -56,6 +62,7 @@ R__ADD_INCLUDE_PATH(external)
 #include "TString.h"
 #include "TSystem.h"
 
+#include "Centrality.h"
 #include "JetHealthHists.h"
 #include "nsbsw/plotting/Colors.h"
 #include "nsbsw/plotting/PlotStyle.h"
@@ -97,6 +104,8 @@ struct SampleHists {
   bool isPP = false;
   TString trigger; // info/trigger, "" if not there
   double nEvents = 0;
+  TH1D *hiHF = nullptr;
+  TString centTable; // info/centrality, "forest hiBin" if no table
   // [eta][cent]
   std::vector<std::vector<TH1D *>> rawpt;
   // [eta][cent][pT^gen bin]
@@ -138,6 +147,13 @@ SampleHists ReadSample(const TString &path, int s) {
     out.trigger = tr->GetTitle();
   }
   out.nEvents = hvz->Integral(0, hvz->GetNbinsX() + 1);
+  if (TH1D *hf = (TH1D *)fi->Get("hhiHF")) {
+    out.hiHF = (TH1D *)hf->Clone(Form("hiHF_%d", s));
+    out.hiHF->SetDirectory(nullptr);
+  }
+  if (TNamed *ct = (TNamed *)fi->Get("info/centrality")) {
+    out.centTable = ct->GetTitle();
+  }
   if (resp) {
     out.respAxis = (TAxis *)resp->GetAxis(JetHealthHists::kRespR)->Clone();
   }
@@ -472,6 +488,46 @@ bool DrawGraphPanel(TwoPad &cv, const TString &name,
   return true;
 }
 
+// recorded table path -> data/centrality/<name> here, else the path as is,
+// "" if neither exists (or forest hiBin)
+TString LocalCentTable(const TString &recorded) {
+  if (!recorded.EndsWith(".txt")) {
+    return "";
+  }
+  const TString local =
+      Form("%s/data/centrality/%s", ANALYSIS_DIR, gSystem->BaseName(recorded));
+  if (!gSystem->AccessPathName(local)) {
+    return local;
+  }
+  return gSystem->AccessPathName(recorded) ? TString("") : recorded;
+}
+
+// dashed line over p's frame at x, percent label at the bottom if given
+void DrawCentEdge(TPad *p, double x, Color_t col, const TString &label) {
+  p->cd();
+  p->Update();
+  double y0 = p->GetUymin(), y1 = p->GetUymax();
+  if (p->GetLogy()) {
+    y0 = TMath::Power(10, y0);
+    y1 = TMath::Power(10, y1);
+  }
+  TLine l;
+  l.SetLineColor(col);
+  l.SetLineStyle(2);
+  l.SetLineWidth(2);
+  l.DrawLine(x, y0, x, y1);
+  if (label.IsNull()) {
+    return;
+  }
+  TLatex tx;
+  tx.SetTextFont(42);
+  tx.SetTextSize(0.03 * SquareMainTextScale());
+  tx.SetTextColor(col);
+  tx.SetTextAngle(90);
+  tx.SetTextAlign(11);
+  tx.DrawLatex(x, p->GetLogy() ? y0 * 3 : y0 + 0.05 * (y1 - y0), label);
+}
+
 // one plot as its own PNG and as cell c of a centrality grid (no grid in
 // pp: one centrality region)
 struct Out {
@@ -624,6 +680,103 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
                grids ? new Grid(MakeGrid(stem + "_grid", nCol, nRow))
                      : nullptr};
   };
+
+  // hiHF, unit area (incl. overflow), dashed at the centrality class edges
+  // of each distinct table, in the color of its first sample
+  if (want("hihf") && !isPP) {
+    gSystem->mkdir(outDir + "/hihf", true);
+    std::vector<TH1D *> hf(ns);
+    for (int s = 0; s < ns; s++) {
+      if (!h[s].hiHF) {
+        throw std::runtime_error(
+            Form("ERROR: no hhiHF in %s", files[s].Data()));
+      }
+      hf[s] = (TH1D *)h[s].hiHF->Clone(Form("hiHF_n%d", s));
+      hf[s]->SetDirectory(nullptr);
+      const int nb = hf[s]->GetNbinsX();
+      const double all = hf[s]->Integral(0, nb + 1);
+      std::cout << "plotPromptVsRereco: " << sampleNames[s] << " hiHF mean "
+                << hf[s]->GetMean() << ", overflow (> "
+                << hf[s]->GetXaxis()->GetXmax() << ") "
+                << (all > 0 ? 100.0 * hf[s]->GetBinContent(nb + 1) / all : 0)
+                << "%, table " << h[s].centTable << "\n";
+      if (all > 0) {
+        hf[s]->Scale(1.0 / all, "width");
+      }
+    }
+    std::vector<std::pair<int, CentralityTable>> tables;
+    std::vector<TString> seen;
+    for (int s = 0; s < ns; s++) {
+      if (std::find(seen.begin(), seen.end(), h[s].centTable) != seen.end()) {
+        continue;
+      }
+      seen.push_back(h[s].centTable);
+      const TString path = LocalCentTable(h[s].centTable);
+      if (path.IsNull()) {
+        std::cout << "plotPromptVsRereco: WARNING no table for "
+                  << sampleNames[s] << " (" << h[s].centTable << ")\n";
+        continue;
+      }
+      tables.push_back({s, CentralityTable(path)});
+    }
+    std::vector<TString> info =
+        isMC ? std::vector<TString>{"PYTHIA8 + HYDJET", "#hat{p}_{T} > 15 GeV"}
+             : std::vector<TString>{trigger};
+    info.push_back("|v_{z}| < 15 cm");
+    // x up to the last filled bin of any sample
+    double xHi = 0;
+    for (TH1D *hs : hf) {
+      for (int b = hs->GetNbinsX(); b > 0; b--) {
+        if (hs->GetBinContent(b) > 0) {
+          xHi = std::max(xHi, hs->GetXaxis()->GetBinUpEdge(b));
+          break;
+        }
+      }
+    }
+    for (int v = 0; v < 4; v++) {
+      const bool logx = v % 2, logy = v < 2;
+      const TString stem = Form("hihf_%s%s%s", label.Data(),
+                                logx ? "_logx" : "", logy ? "" : "_liny");
+      TwoPad cv = MakeSquareTwoPad(stem);
+      // linear y in 10^{-3} GeV^{-1}, so the labels clear the title
+      std::vector<TH1D *> hy = hf;
+      if (!logy) {
+        for (int s = 0; s < ns; s++) {
+          hy[s] = (TH1D *)hf[s]->Clone(Form("%s_liny%d", hf[s]->GetName(), v));
+          hy[s]->SetDirectory(nullptr);
+          hy[s]->Scale(1e3);
+        }
+      }
+      if (DrawHistPanel(cv, stem, hy, sampleNames, "hiHF [GeV]",
+                        logy ? "1/N dN/dhiHF [GeV^{-1}]"
+                             : "1/N dN/dhiHF [10^{-3} GeV^{-1}]",
+                        logx, logy, info, right, 20.0, xHi)) {
+        for (size_t t = 0; t < tables.size(); t++) {
+          const Color_t col = SampleColor(tables[t].first, ns);
+          // class boundaries (hiBin lo of each class but the first, hi of the
+          // last), percent labels for the first table, on linear x only
+          // where they don't crowd the previous one
+          std::vector<int> bounds;
+          for (size_t c = 2; c < cents.size(); c++) {
+            bounds.push_back((int)cents[c].lo);
+          }
+          bounds.push_back((int)cents.back().hi);
+          double xLabeled = 1e9;
+          for (int b : bounds) {
+            const double x = tables[t].second.Edge(b - 1);
+            const bool lab = t == 0 && (logx || xLabeled - x > 0.04 * xHi);
+            if (lab) {
+              xLabeled = x;
+            }
+            DrawCentEdge(cv.main, x, col, lab ? Form("%d%%", b / 2) : "");
+            DrawCentEdge(cv.ratio, x, col, "");
+          }
+        }
+        cv.c->SaveAs(Form("%s/hihf/%s.png", outDir.Data(), stem.Data()));
+      }
+      delete cv.c;
+    }
+  }
 
   for (size_t e = 0; e < etas.size(); e++) {
     const TString &ek = etas[e].key;
@@ -827,7 +980,7 @@ int main(int argc, char *argv[]) {
       "Usage: plotPromptVsRereco -prompt prompt.root -rereco "
       "rereco.root[,b.root]"
       " -label 2024PbPb [-names prompt,rereco[,b]] [-output dir]"
-      " [-fit gauss|dgauss] [-only rawpt,rawpt_counts,response,jes,pf]\n";
+      " [-fit gauss|dgauss] [-only rawpt,rawpt_counts,response,jes,pf,hihf]\n";
 
   std::string prompt = getFlag(argc, argv, "-prompt");
   std::string rereco = getFlag(argc, argv, "-rereco");

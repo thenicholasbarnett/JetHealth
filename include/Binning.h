@@ -51,7 +51,8 @@ struct BinningStruct {
   Axis nref = {"nref", "nref", Uniform(100, 0, 100)};
   Axis hiBinDiff = {"hiBinDiff", "hiBin - forest hiBin",
                     Uniform(41, -20.5, 20.5)};
-  Axis hiHF = {"hiHF", "HF tower E_{T} sum (GeV)", Uniform(300, 0, 6000)};
+  // wide enough for the 2023 offline GT tail
+  Axis hiHF = {"hiHF", "hiHF (GeV)", Uniform(750, 0, 15000)};
   Axis pthat = {"pthat", "#hat{p}_{T} (GeV)", Uniform(200, 0, 1000)};
 };
 

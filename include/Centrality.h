@@ -15,6 +15,8 @@ public:
   // same lookup as CMSSW CentralityBinProducer
   Int_t Bin(Double_t hiHF) const;
   Int_t NBins() const { return (Int_t)edges_.size(); }
+  // lower hiHF edge of bin i
+  Double_t Edge(Int_t i) const { return edges_[i]; }
   const TString &Path() const { return path_; }
 
 private:

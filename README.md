@@ -187,8 +187,9 @@ single rereco is red), each / prompt in the ratio panels. Data outputs (no
 | `jer/` | JER = sigma / mean of the same fit vs pT^gen |
 | `pf_mean/` | mean PF fraction (CHF NHF CEF NEF MUF) vs raw pT |
 | `pf_dist/` | PF fraction distributions, unit area, raw pT 30-60 and 100-200 |
+| `hihf/` | `hhiHF` (after the event selection), unit area incl. overflow, linear and log x, each with log and linear (`_liny`) y, dashed at the 10/30/50/70/90% edges of each sample's `info/centrality` table (sample color per distinct table); one plot, no eta / centrality split, not in pp |
 
-`-only rawpt,rawpt_counts,response,jes,pf` makes just those quantities (`jes` makes JES
+`-only rawpt,rawpt_counts,response,jes,pf,hihf` makes just those quantities (`jes` makes JES
 and JER), so a change to one plot type doesn't redo the rest.
 
 Every quantity also gets a centrality grid in `<quantity>/grid/`, 2 rows x 3
