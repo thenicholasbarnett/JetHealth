@@ -10,22 +10,22 @@
 // Instantiate JetSelector for collision system
 // JetSelector::System::Ion for PbPb, OO, NeNe, etc.
 //
-//   JetSelector js(JetSelector::System::pp,
-//                  "json/jetid.json",
+//   JetSelector js(JetSelector::System::pp, 
+//                  "json/jetid.json", 
 //                  "json/jetvetomaps_Summer24Prompt24_RunBCDEFGHI_V1.json");
 //
 // Skip jets that fail jet ID or veto map
 //
-//   if (js.VetoJet(jteta[i], jtphi[i],
-//                  jtPfCHF[i], jtPfNHF[i], jtPfCEF[i], jtPfNEF[i], jtPfMUF[i],
+//   if (js.VetoJet(jteta[i], jtphi[i], 
+//                  jtPfCHF[i], jtPfNHF[i], jtPfCEF[i], jtPfNEF[i], jtPfMUF[i], 
 //                  jtPfCHM[i], jtPfNHM[i], jtPfCEM[i], jtPfNEM[i], jtPfMUM[i])) {
 //     continue;
 //   }
 //
 // JME recommendation: Skip events containing jets > 15 GeV passing ID in a vetoed region
 //
-//   if (js.VetoEvent(nref, ptCorr, jteta, jtphi,
-//                    jtPfCHF, jtPfNHF, jtPfCEF, jtPfNEF, jtPfMUF,
+//   if (js.VetoEvent(nref, ptCorr, jteta, jtphi, 
+//                    jtPfCHF, jtPfNHF, jtPfCEF, jtPfNEF, jtPfMUF, 
 //                    jtPfCHM, jtPfNHM, jtPfCEM, jtPfNEM, jtPfMUM)) {
 //     continue;
 //   }
@@ -299,7 +299,8 @@ inline void SkipInputs(Node &n, const std::vector<int> &skipped) {
   }
   bool hit = false;
   for (int in : n.inputs) {
-    hit = hit || std::find(skipped.begin(), skipped.end(), in) != skipped.end();
+    hit = hit || std::find(skipped.begin(), skipped.end(), in) !=
+                     skipped.end();
   }
   if (!hit) {
     return;
@@ -551,7 +552,8 @@ public:
 
   // multiplicities in forest convention, summed like pat::Jet
   bool PassesID(double eta, double CHF, double NHF, double CEF, double NEF,
-                double MUF, int CHM, int NHM, int CEM, int NEM, int MUM) const {
+                double MUF, int CHM, int NHM, int CEM, int NEM,
+                int MUM) const {
     int chMult = CHM + CEM + MUM;
     int neMult = NHM + NEM;
     int mult = chMult + neMult;
