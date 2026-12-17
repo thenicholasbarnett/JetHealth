@@ -3,7 +3,9 @@
 # cmsenv + building in build/
 #
 # usage: bash condor/submit.sh LIST YEAR OUTDIR [NFILES] [-n]
-#   LIST    file list (data/lists/make_lists.sh BASE NAME xrootd)
+#   LIST    file list (data/lists/make_lists.sh BASE NAME xrootd). /store/...
+#           lines are read through the CMS redirector, that needs a grid proxy
+#           (voms-proxy-init -voms cms -rfc -valid 192:00)
 #   YEAR    2023, 2024 or 2025 (veto map, corrections)
 #   OUTDIR  outputs go to OUTDIR/<list name>/<timestamp>/output_N.root
 #   NFILES  forests per job, default 2
@@ -16,7 +18,7 @@
 set -euo pipefail
 
 if [[ $# -lt 3 ]]; then
-    sed -n '2,13p' "$0"
+    sed -n '2,18p' "$0"
     exit 1
 fi
 
@@ -44,6 +46,18 @@ if [[ ! -x "${BIN}" ]]; then
     exit 1
 fi
 
+# anything not on CERN EOS is read with the submitter's grid proxy
+PROXY=""
+REMOTE="$(awk '/^(\/store\/|root:\/\/)/ && !/^root:\/\/eoscms.cern.ch\// { n++ } END { print n + 0 }' "${LIST}")"
+if [[ "${REMOTE}" -gt 0 ]]; then
+    if ! voms-proxy-info -exists -valid 24:00 2>/dev/null; then
+        echo "ERROR: ${REMOTE} files in ${LIST} are outside CERN EOS, that needs a grid proxy with > 24 h left:" >&2
+        echo "  voms-proxy-init -voms cms -rfc -valid 192:00" >&2
+        exit 1
+    fi
+    PROXY="x509userproxy         = $(voms-proxy-info -path)"
+fi
+
 NAME="$(basename "${LIST}" .txt)"
 STAMP="$(date +%Y-%m-%d_%H-%M-%S)"
 WORK="${REPO}/condor/submissions/${NAME}/${STAMP}"
@@ -53,7 +67,9 @@ mkdir -p "${OUT}"
 cp "${LIST}" "${WORK}/"
 
 # one chunk list per job
-grep -v '^\s*$' "${LIST}" | grep -v '^#' | split -l "${NFILES}" -d -a 5 - "${WORK}/lists/chunk_"
+grep -v '^\s*$' "${LIST}" | grep -v '^#' |
+    sed 's|^/store/|root://cms-xrd-global.cern.ch//store/|' |
+    split -l "${NFILES}" -d -a 5 - "${WORK}/lists/chunk_"
 : > "${WORK}/jobs.txt"
 N=0
 for chunk in "${WORK}"/lists/chunk_*; do
@@ -71,7 +87,8 @@ error                 = ${WORK}/logs/job_\$(ProcId).err
 log                   = ${WORK}/logs/jobs.log
 +JobFlavour           = "microcentury"
 JobBatchName          = "JetHealth_${NAME}"
-request_cpus          = 1
+request_cpus          = 1${PROXY:+
+${PROXY}}
 should_transfer_files = YES
 when_to_transfer_output = ON_EXIT
 
