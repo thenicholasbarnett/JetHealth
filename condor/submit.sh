@@ -4,13 +4,14 @@
 #
 # usage: bash condor/submit.sh LIST YEAR OUTDIR [NFILES] [-n]
 #   LIST    file list (data/lists/make_lists.sh BASE NAME xrootd)
-#   YEAR    2023 or 2024 (veto map)
+#   YEAR    2023, 2024 or 2025 (veto map, corrections)
 #   OUTDIR  outputs go to OUTDIR/<list name>/<timestamp>/output_N.root
 #   NFILES  forests per job, default 2
 #   -n      write the submission without submitting
 #
 # jet tree / filters / flavor: set JETHEALTH_ARGS, e.g.
 #   JETHEALTH_ARGS="-jets akCs4FlowPFJetAnalyzer/t" bash condor/submit.sh ...
+#   JETHEALTH_ARGS="-system OO -population 1" bash condor/submit.sh ...
 
 set -euo pipefail
 

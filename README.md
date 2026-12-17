@@ -9,9 +9,14 @@ offline GT). Laid out like
 [nsbsw](https://github.com/nsb-sw/nsbsw) (plotting, fitting, io, HiForest
 names) as a submodule in `external/nsbsw`.
 
-Everything is in **raw pT** for now (no JECs applied), and each forest's
-`jtpt` corrections come from whatever GlobalTag it was made with, so `jtpt`
-isn't comparable across releases anyway.
+It also does the jet population studies that used to live in
+HIN-L2Residuals-JER (`runPopulation`), for ppRef, OO and PbPb: kinematics, JES
+and JER after each correction level, and what the jet ID, veto maps and event
+veto remove.
+
+The `hs_kin`, `hs_pfFrac` and `hs_response` sparses are in **raw pT**; each
+forest's `jtpt` corrections come from whatever GlobalTag it was made with. The
+corrected pT sparses are separate, see Corrections.
 
 ## Build
 
@@ -79,18 +84,23 @@ root -l -b -q 'macros/runJetHealth.C("forest.root", "out.root", 2024)'
 | :-: | - | - |
 | `-input` | | one forest `.root` or a file list |
 | `-output` | | output ROOT file |
-| `-year` | | `2023` or `2024`, picks the jet veto map |
-| `-system` | `auto` | `pp`, `ion`, or `auto` = `ion` if the HiTree has `hiBin` (ppRef forests don't) |
-| `-jets` | `auto` | jet tree; `auto` = `akCs4PFJetAnalyzer/t` (ion), `ak4PFJetAnalyzer/t` (pp) |
+| `-year` | | `2023`, `2024` or `2025`, picks the jet veto map and corrections |
+| `-system` | `auto` | `pp`, `OO`, `PbPb` (or `ion`). `auto`: `pp` if the HiTree has no `hiBin`, else `PbPb` for 2023 / 2024. 2025 ion forests need it |
+| `-jets` | `auto` | jet trees, comma separated; `auto` = `akCs4PFJetAnalyzer/t` (PbPb), `ak4PFJetAnalyzer/t` (pp), whichever of the two the forest has (OO) |
 | `-maxevents` | `-1` | |
-| `-filters` | `auto` | skim branches, ANDed; `auto` = `pprimaryVertexFilter,pclusterCompatibilityFilter,pphfCoincFilter2Th4` (ion), `pprimaryVertexFilter` (pp) |
+| `-filters` | `auto` | skim branches, ANDed, `none` = off; `auto` = `pprimaryVertexFilter,pclusterCompatibilityFilter,pphfCoincFilter2Th4` (PbPb), `pprimaryVertexFilter` (pp, OO) |
 | `-flavor` | `refparton_flavorForB` | MC flavor branch |
 | `-centtable` | `auto` | `auto`, `forest` or a table file, see Centrality |
 | `-spike` | `1.5` | MC pthat spike cut factor, `0` = off |
 | `-spikeunmatched` | `0` | `1` also drops an unmatched leading jet > factor x pthat |
 | `-unmatchedmax` | `3` | MC: drop unmatched jets with raw pT > this x pthat, `0` = off |
 | `-mismatchmax` | `3` | MC: drop matched jets with raw pT > this x refpt, `0` = off |
-| `-trigger` | `auto` | HLT path required (any `_vN`): `auto` = `HLT_HIMinimumBiasHF1ANDZDC1nOR` in ion data, off in MC and pp (pass the PD's path, e.g. `HLT_AK4PFJet80`, `HLT_PPRefZeroBias`); `none` = off |
+| `-trigger` | `auto` | HLT path required (any `_vN`): `auto` = `HLT_HIMinimumBiasHF1ANDZDC1nOR` in PbPb data, off in MC, pp and OO (pass the PD's path, e.g. `HLT_AK4PFJet80`, `HLT_PPRefZeroBias`); `none` = off |
+| `-golden` | `none` | certification JSON (data): a file, or `auto` = the dataset's in `data/json/` (2024 ppRef) |
+| `-jec` | `auto` | `auto` = the dataset's correction files, `none` = raw and forest pT only |
+| `-l1` `-l2rel` `-l2res` `-jerres` `-jersf` | | one step's text file, or `none`, in place of the default |
+| `-leadptmin` `-subleadptmin` `-leadabseta` `-subleadabseta` | off | cuts on the two leading corrected jets, for every output. `-leadptmin` doubles as the trigger plateau cut |
+| `-population` | `0` | `1` also writes the jet ID / veto map / event veto sparses (big) |
 
 MC is detected from `refpt` in the jet tree. MC fills are weighted by
 `weight`.
@@ -113,12 +123,45 @@ Jet ID and veto maps come from HIN-Jets' `JetSelector` (v1.0, copied into
 | :-: | - |
 | 2023 | `Summer23BPixPrompt23_RunD_V1` |
 | 2024 | `Summer24Prompt24_RunBCDEFGHI_V1` |
+| 2025 | `Summer24Prompt25_RunCDEFG_V1` |
 
 The event veto uses **raw pT** for the 15 GeV threshold (no JECs yet). The
 stock forests cut at raw pT > 15 anyway, so every jet is a candidate.
 `data/json` and `data/centrality` are found through `ANALYSIS_DIR`, the
 repo root baked in at build time (`"."` in interpreted runs, so run those
 from the repo root).
+
+## Corrections
+
+`-jec auto` takes the files of the dataset from `data/jec/` (copies from
+[HIN-Jets](https://github.com/thenicholasbarnett/Run3HeavyIonJetCalibrations),
+the 2024 ppRef ak4 L2Residual / JER files are L2Res' preliminary ones).
+Levels without a file are left out, not faked:
+
+| Dataset | L1 | L2Rel | L2Res (data) | JER smearing (MC) |
+| - | :-: | :-: | :-: | :-: |
+| 2023 ppRef | | x | x | |
+| 2024 ppRef | x | x | x | ak4 |
+| 2023 PbPb | | x | x | |
+| 2024 PbPb | | | | |
+| 2025 OO | | x | ak2, ak4, \|eta\| < 2.5 | |
+
+The same files are used with and without constituent subtraction. The `AK4PF`
+in a name doesn't say which one it was derived for; for OO that's still open.
+To add files: `-l1 file.txt` etc., or a line in `DefaultJecFiles`
+(`src/JetCorrections.cxx`).
+
+```sh
+# 2024 ppRef MC
+./build/bin/runJetHealth -input ppRef_MC.txt -output ppRef_MC.root -year 2024 -spikeunmatched 1 -population 1
+# ppRef jet80 data above the plateau
+./build/bin/runJetHealth -input ppRef_HP.txt -output ppRef_HP.root -year 2024 -golden auto -trigger HLT_AK4PFJet80 -leadptmin 100 -population 1
+# OO, ak4PF and akCs4PF if the forest has both
+./build/bin/runJetHealth -input OO_MC.txt -output OO_MC.root -year 2025 -system OO
+```
+
+To reproduce L2Res `runPopulation` bin by bin in MC, add `-filters none
+-unmatchedmax 0 -mismatchmax 0 -spikeunmatched 1 -population 1`.
 
 ## Condor
 
@@ -230,6 +273,28 @@ are in `GenPtEdges()` in the macro. Low pT^gen is biased by the forest's raw
 pT > 15 cut (the low tail of the response is missing), more so in central
 events.
 
+### Corrected pT
+
+```sh
+./build/bin/plotResponseStages -input MC.root -label 2024ppRef_MC   # JES / JER per level
+bash macros/populationPlots.sh 2024ppRef plots MC=MC.root HP=HP.root ZB=ZB.root   # all of them
+```
+
+Into `<output>/<label>/<collection>/<cent>/` (`inclusive` in pp):
+
+| Macro | Dir | |
+| - | - | - |
+| `plotResponseStages` | `response_stages/` | JES, JER vs pT^gen and response distributions, every level overlaid. Ions: also `<collection>/response_stages_cent/`, every centrality class overlaid per level |
+| `plotStages` | `stages/` | pT and eta after each level; `-inputMC`: last level, data / MC |
+| `plotPopulation` * | `population/<jets>/<map>/` | corrected pT of PF, calo, gen jets: all, veto map, event veto, both |
+| `plotPopulationEtaPhi` * | `population/etaphi/` | the same in eta-phi, next to the veto map |
+| `plotVetoMapCompare` * | `vetomap_compare/` | `jetvetomap` vs `jetvetomap_all` |
+| `plotResponseSelection` * | `response_selection/` | JES, JER of the last level per selection |
+| `plotVetoPt` * | `vetopt/` | retained jets / events vs the event veto threshold |
+| `plotVetoMap` | | a veto map JSON on its own |
+
+\* needs `-population 1`.
+
 ## Spike cut (MC)
 
 Low-pthat events carry huge weights, so one odd high-pT jet in one makes a
@@ -288,11 +353,28 @@ forest with its own GT's table. `info/centrality` says what was used.
 
 ## Output
 
+One directory per jet collection (`ak4PF/`, `akCs4PF/`), each with its own
+`info/`. The plot macros take `-collection` and still read older outputs with
+everything at the top level.
+
 | Object | Axes |
 | - | - |
 | `hs_kin` | rawpt, eta, phi, hiBin |
 | `hs_pfFrac` | rawpt, eta, hiBin, PF type (CHF NHF CEF NEF MUF), fraction |
 | `hs_response` (MC) | rawpt, refpt (pT^gen), eta, hiBin, rawpt/refpt, flavor (none d u s c b g) |
+
+| `hs_stages` | level, eta, hiBin, pT |
+| `hs_response_stages` (MC) | level, \|eta\|, pT^gen, hiBin, pT / pT^gen |
+| `hs_population_PF`, `_Calo`, `_Gen` (MC) * | eta, phi, corrected pT, jet ID, outside each map, p_T^veto of each map, leading, matched PF / gen jet, hiBin |
+| `hs_response_selection` (MC) * | \|eta\|, pT^gen, last level / pT^gen, jet ID, outside each map, p_T^veto of each map, hiBin |
+
+\* with `-population 1`. Levels: raw, forest jtpt, L1, L2Rel, L2Res (data),
+smeared (MC), `n/a` labels for the ones without a file. The stages sparses
+hold jets passing the jet ID, outside `jetvetomap_all`, in events with
+p_T^veto <= 15 GeV (corrected pT, so not quite the raw pT event veto above).
+p_T^veto is the highest corrected pT among the jets that would veto the event.
+Calo and gen jets carry the jet ID of their matched PF jet. hiBin here is in
+the plots' classes, not 2.5% bins.
 
 Plus `hvz_all`, `hvz`, `hfilters` (each filter, all, event veto), `hjets`
 (all, outside veto map), `hhiBin` (used), `hhiBin_forest`, `hhiBin_diff`,
@@ -307,14 +389,18 @@ fractions. Binning is in `include/Binning.h`.
 
 ```
 include/        ForestTrees.h (TTreeReader structs), Binning.h, Centrality.h,
+                JetCorrections.h (pT levels), PopulationHists.h (corrected pT
+                sparses), JetCorrector.h, JetSmearer.h (HIN-Jets copies),
                 JetHealthHists.h, RunJetHealth.h, JetSelector.h (HIN-Jets copy),
                 plotting/Regions.h (eta / centrality regions for the plots)
 src/            implementations, compiled into libanalysis
-macros/         runJetHealth.C, plotPromptVsRereco.C, plotResponseFlavor.C
+macros/         runJetHealth.C, plotPromptVsRereco.C, plotResponseFlavor.C,
+                the corrected pT plots, populationPlots.sh
                 (compiled binaries + interactive macros)
 external/nsbsw/ submodule: plotting (PlotStyle, Colors, Ranges), fitting
                 (GaussFits), io (Chain, Leaves), hin (HiForest tree names)
-data/json/      jetid.json + 2023/2024 veto maps (HIN-Jets)
+data/json/      jetid.json + veto maps (HIN-Jets), 2024 ppRef golden JSON
+data/jec/       correction text files per dataset
 data/centrality/ get_table.sh + HFtowers tables (<GT>.txt)
 data/lists/     make_lists.sh + the file lists it writes
 data/sample/    local test forests (not committed)
