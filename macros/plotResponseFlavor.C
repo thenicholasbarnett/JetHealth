@@ -5,6 +5,7 @@
 // ./build/bin/plotResponseFlavor -input MC_prompt_2023PbPb.root
 //   -label 2023PbPb -sample prompt
 //   # -output dir (default plots)
+//   # -collection ak4PF|akCs4PF|... (default the first in the file)
 //
 // Interpreted:
 //
@@ -85,20 +86,23 @@ int KindOf(int flavorBin) {
 // [eta][cent][pT^gen bin][kind]
 using RespHists = std::vector<std::vector<std::vector<std::vector<TH1D *>>>>;
 
-// isPP: info/system is pp (one inclusive centrality region)
-RespHists ReadResponse(const TString &path, bool &isPP) {
+// collection "" = the first one; both are set to what was read
+RespHists ReadResponse(const TString &path, TString &collection,
+                       TString &system) {
   TFile *fi = TFile::Open(path, "read");
   if (!fi || fi->IsZombie()) {
     throw std::runtime_error(Form("ERROR: cannot open %s", path.Data()));
   }
-  THnSparse *resp = (THnSparse *)fi->Get("hs_response");
+  TDirectory *dir = CollectionDir(fi, collection);
+  THnSparse *resp = dir ? (THnSparse *)dir->Get("hs_response") : nullptr;
   if (!resp || resp->GetNdimensions() != JetHealthHists::kNResp) {
     throw std::runtime_error(
         Form("ERROR: %s has no hs_response with a pT^gen axis", path.Data()));
   }
-  isPP = IsPP(fi);
+  system = SystemOf(dir);
+  collection = CollectionOf(dir);
   const auto &etas = EtaRegions();
-  const auto &cents = CentRegions(isPP);
+  const auto &cents = CentRegions(system == "pp");
   const std::vector<double> &gEdges = GenPtEdges();
   const int nGen = (int)gEdges.size() - 1;
   TAxis genBins(nGen, gEdges.data());
@@ -325,18 +329,18 @@ void AddPoint(TGraphErrors *g, double x, double y, double ey) {
 } // namespace
 
 void plotResponseFlavor(TString input, TString label, TString sample,
-                        TString outDir = "") {
+                        TString outDir = "", TString collection = "") {
   SetupPlotStyle();
-  bool isPP = false;
-  RespHists h = ReadResponse(input, isPP);
+  TString system;
+  RespHists h = ReadResponse(input, collection, system);
   if (outDir.IsNull()) {
     outDir = "plots";
   }
   outDir += "/" + label + "/flavor_" + sample;
-  const TString right = HeaderRight(label, isPP);
+  const TString right = HeaderRight(label, system);
 
   const auto &etas = EtaRegions();
-  const auto &cents = CentRegions(isPP);
+  const auto &cents = CentRegions(system == "pp");
   const std::vector<double> &gEdges = GenPtEdges();
   const int nGen = (int)gEdges.size() - 1;
 
@@ -348,7 +352,7 @@ void plotResponseFlavor(TString input, TString label, TString sample,
     for (size_t e = 0; e < etas.size(); e++) {
       const TString &ek = etas[e].key;
       std::vector<TString> info =
-          InfoLines(etas[e], cents[c], true, "", isPP);
+          InfoLines(etas[e], cents[c], true, "", system, collection);
       info.push_back(sample);
       const TString tag = Form("%s_%s_%s_%s", label.Data(), sample.Data(),
                                ek.Data(), ck.Data());
@@ -456,18 +460,19 @@ std::string getFlag(int argc, char *argv[], const std::string &flag,
 int main(int argc, char *argv[]) {
   static const char *const kUsage =
       "Usage: plotResponseFlavor -input MC.root -label 2023PbPb"
-      " -sample prompt|rereco [-output dir]\n";
+      " -sample prompt|rereco [-output dir] [-collection ak4PF]\n";
 
   std::string input = getFlag(argc, argv, "-input");
   std::string label = getFlag(argc, argv, "-label");
   std::string sample = getFlag(argc, argv, "-sample");
   std::string output = getFlag(argc, argv, "-output");
+  std::string collection = getFlag(argc, argv, "-collection");
   if (input.empty() || label.empty() || sample.empty()) {
     std::cerr << kUsage;
     return 1;
   }
   try {
-    plotResponseFlavor(input, label, sample, output);
+    plotResponseFlavor(input, label, sample, output, collection);
   } catch (const std::exception &e) {
     std::cerr << e.what() << "\n";
     return 1;

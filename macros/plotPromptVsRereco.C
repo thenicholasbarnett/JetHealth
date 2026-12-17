@@ -8,6 +8,7 @@
 //   #   legend (default prompt, rereco[ 1, 2, ...])
 //   # -output dir (default plots)
 //   # -fit gauss|dgauss (JES / JER, default gauss)
+//   # -collection ak4PF|akCs4PF|... (default the first in the file)
 //   # -only rawpt,rawpt_counts,response,jes,pf,hihf (default all; jes makes
 //   #   JES and JER)
 //
@@ -101,7 +102,7 @@ double LegendX0(const std::vector<TString> &info, double x0) {
 
 struct SampleHists {
   bool isMC = false;
-  bool isPP = false;
+  TString system, collection;
   TString trigger; // info/trigger, "" if not there
   double nEvents = 0;
   TH1D *hiHF = nullptr;
@@ -115,15 +116,20 @@ struct SampleHists {
   std::vector<std::vector<std::vector<TH2D *>>> pf;
 };
 
-SampleHists ReadSample(const TString &path, int s) {
+SampleHists ReadSample(const TString &path, int s, const TString &collection) {
   TFile *fi = TFile::Open(path, "read");
   if (!fi || fi->IsZombie()) {
     throw std::runtime_error(Form("ERROR: cannot open %s", path.Data()));
   }
-  THnSparse *kin = (THnSparse *)fi->Get("hs_kin");
-  THnSparse *resp = (THnSparse *)fi->Get("hs_response");
-  THnSparse *pfs = (THnSparse *)fi->Get("hs_pfFrac");
-  TH1D *hvz = (TH1D *)fi->Get("hvz");
+  TDirectory *dir = CollectionDir(fi, collection);
+  if (!dir) {
+    throw std::runtime_error(
+        Form("ERROR: no %s jets in %s", collection.Data(), path.Data()));
+  }
+  THnSparse *kin = (THnSparse *)dir->Get("hs_kin");
+  THnSparse *resp = (THnSparse *)dir->Get("hs_response");
+  THnSparse *pfs = (THnSparse *)dir->Get("hs_pfFrac");
+  TH1D *hvz = (TH1D *)dir->Get("hvz");
   if (!kin || !pfs || !hvz) {
     throw std::runtime_error(
         Form("ERROR: %s needs hs_kin, hs_pfFrac and hvz", path.Data()));
@@ -136,22 +142,23 @@ SampleHists ReadSample(const TString &path, int s) {
 
   SampleHists out;
   out.isMC = resp != nullptr;
-  out.isPP = IsPP(fi);
+  out.system = SystemOf(dir);
+  out.collection = CollectionOf(dir);
   const auto &etas = EtaRegions();
-  const auto &cents = CentRegions(out.isPP);
+  const auto &cents = CentRegions(out.system == "pp");
   const std::vector<double> &gEdges = GenPtEdges();
   const int nGen = (int)gEdges.size() - 1;
   TAxis genBins(nGen, gEdges.data());
 
-  if (TNamed *tr = (TNamed *)fi->Get("info/trigger")) {
+  if (TNamed *tr = (TNamed *)dir->Get("info/trigger")) {
     out.trigger = tr->GetTitle();
   }
   out.nEvents = hvz->Integral(0, hvz->GetNbinsX() + 1);
-  if (TH1D *hf = (TH1D *)fi->Get("hhiHF")) {
+  if (TH1D *hf = (TH1D *)dir->Get("hhiHF")) {
     out.hiHF = (TH1D *)hf->Clone(Form("hiHF_%d", s));
     out.hiHF->SetDirectory(nullptr);
   }
-  if (TNamed *ct = (TNamed *)fi->Get("info/centrality")) {
+  if (TNamed *ct = (TNamed *)dir->Get("info/centrality")) {
     out.centTable = ct->GetTitle();
   }
   if (resp) {
@@ -564,7 +571,8 @@ void SaveGrid(const Out &o) {
 // prompt first, comma-separated ("" = prompt, rereco[ 1, 2, ...])
 void plotPromptVsRereco(TString prompt, TString rereco, TString label,
                         TString outDir = "", TString fit = "gauss",
-                        TString only = "", TString names = "") {
+                        TString only = "", TString names = "",
+                        TString collection = "") {
   if (fit != "gauss" && fit != "dgauss") {
     throw std::invalid_argument("ERROR: -fit is gauss or dgauss");
   }
@@ -612,16 +620,17 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
 
   std::vector<SampleHists> h;
   for (int s = 0; s < ns; s++) {
-    h.push_back(ReadSample(files[s], s));
+    h.push_back(ReadSample(files[s], s, collection));
   }
   const bool isMC = h[kPrompt].isMC;
-  const bool isPP = h[kPrompt].isPP;
+  const TString system = h[kPrompt].system;
+  const bool isPP = system == "pp";
   for (int s = 1; s < ns; s++) {
     if (h[s].isMC != isMC) {
       throw std::invalid_argument("ERROR: MC and data outputs mixed");
     }
-    if (h[s].isPP != isPP) {
-      throw std::invalid_argument("ERROR: pp and PbPb outputs mixed");
+    if (h[s].system != system) {
+      throw std::invalid_argument("ERROR: outputs of different systems");
     }
   }
   // same path in another menu (_v1 vs _v4) -> the name without _vN
@@ -651,7 +660,7 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
   outDir += "/" + label;
   // "2024PbPb" -> "2024 PbPb (5.36 TeV)", "2024ppRef" -> "2024 pp (5.36
   // TeV)", other labels (e.g. a 2023 vs 2024 comparison) -> the system only
-  const TString right = HeaderRight(label, isPP);
+  const TString right = HeaderRight(label, system);
 
   const auto &etas = EtaRegions();
   const auto &cents = CentRegions(isPP);
@@ -720,8 +729,7 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
       tables.push_back({s, CentralityTable(path)});
     }
     std::vector<TString> info =
-        isMC ? std::vector<TString>{"PYTHIA8 + HYDJET", "#hat{p}_{T} > 15 GeV"}
-             : std::vector<TString>{trigger};
+        isMC ? MCLines(system) : std::vector<TString>{trigger};
     info.push_back("|v_{z}| < 15 cm");
     // x up to the last filled bin of any sample
     double xHi = 0;
@@ -781,7 +789,8 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
   for (size_t e = 0; e < etas.size(); e++) {
     const TString &ek = etas[e].key;
     auto info = [&](size_t c) {
-      return InfoLines(etas[e], cents[c], isMC, trigger, isPP);
+      return InfoLines(etas[e], cents[c], isMC, trigger, system,
+                       h[kPrompt].collection);
     };
 
     // raw pT per event, and unnormalized (rawpt_counts)
@@ -980,7 +989,8 @@ int main(int argc, char *argv[]) {
       "Usage: plotPromptVsRereco -prompt prompt.root -rereco "
       "rereco.root[,b.root]"
       " -label 2024PbPb [-names prompt,rereco[,b]] [-output dir]"
-      " [-fit gauss|dgauss] [-only rawpt,rawpt_counts,response,jes,pf,hihf]\n";
+      " [-fit gauss|dgauss] [-only rawpt,rawpt_counts,response,jes,pf,hihf]"
+      " [-collection ak4PF]\n";
 
   std::string prompt = getFlag(argc, argv, "-prompt");
   std::string rereco = getFlag(argc, argv, "-rereco");
@@ -989,12 +999,14 @@ int main(int argc, char *argv[]) {
   std::string fit = getFlag(argc, argv, "-fit", "gauss");
   std::string only = getFlag(argc, argv, "-only");
   std::string names = getFlag(argc, argv, "-names");
+  std::string collection = getFlag(argc, argv, "-collection");
   if (prompt.empty() || rereco.empty() || label.empty()) {
     std::cerr << kUsage;
     return 1;
   }
   try {
-    plotPromptVsRereco(prompt, rereco, label, output, fit, only, names);
+    plotPromptVsRereco(prompt, rereco, label, output, fit, only, names,
+                       collection);
   } catch (const std::exception &e) {
     std::cerr << e.what() << "\n";
     return 1;

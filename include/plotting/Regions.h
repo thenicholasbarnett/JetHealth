@@ -34,11 +34,41 @@ inline const std::vector<Region> &EtaRegions() {
   return r;
 }
 
-// info/system of a runJetHealth output; outputs from before pp mode have
-// none and are ion
-inline bool IsPP(TFile *f) {
-  TNamed *s = (TNamed *)f->Get("info/system");
-  return s && TString(s->GetTitle()) == "pp";
+// a collection's directory ("" = the first one) in a runJetHealth output,
+// the file itself for outputs from before there were directories
+inline TDirectory *CollectionDir(TFile *f, const TString &collection = "") {
+  if (!collection.IsNull()) {
+    return f->GetDirectory(collection);
+  }
+  if (f->Get("hs_kin")) {
+    return f;
+  }
+  for (TObject *k : *f->GetListOfKeys()) {
+    TDirectory *d = f->GetDirectory(k->GetName());
+    if (d && d->Get("hs_kin")) {
+      return d;
+    }
+  }
+  return nullptr;
+}
+
+inline TString InfoText(TDirectory *d, const TString &name,
+                        const TString &fallback = "") {
+  TNamed *n = (TNamed *)d->Get("info/" + name);
+  return n ? TString(n->GetTitle()) : fallback;
+}
+
+// pp, OO or PbPb; outputs from before pp mode have no info/system, "ion" is
+// the old name
+inline TString SystemOf(TDirectory *d) {
+  const TString s = InfoText(d, "system", "PbPb");
+  return s == "ion" ? TString("PbPb") : s;
+}
+
+// "akCs4PF"
+inline TString CollectionOf(TDirectory *d) {
+  const TString t = InfoText(d, "jetTree", "akCs4PFJetAnalyzer/t");
+  return t(0, t.Index("JetAnalyzer"));
 }
 
 // hiBin; pp: one inclusive region (runJetHealth fills the hiBin axes with 0)
@@ -54,15 +84,14 @@ inline const std::vector<Region> &CentRegions(bool pp = false) {
 
 // header right of the frame: "2024PbPb" -> "2024 PbPb (5.36 TeV)",
 // "2024ppRef" -> "2024 pp (5.36 TeV)", any other label -> the system only
-inline TString HeaderRight(const TString &label, bool pp) {
-  const TString sys = pp ? "pp" : "PbPb";
-  TObjArray *m = TPRegexp("^([0-9]{4}) ?(PbPb|ppRef|pp)$").MatchS(label);
+inline TString HeaderRight(const TString &label, const TString &system) {
+  TObjArray *m = TPRegexp("^([0-9]{4}) ?(PbPb|OO|ppRef|pp)$").MatchS(label);
   TString year;
   if (m->GetEntries() == 3) {
     year = ((TObjString *)m->At(1))->GetString() + " ";
   }
   delete m;
-  return year + sys + " (5.36 TeV)";
+  return year + system + " (5.36 TeV)";
 }
 
 // pT^gen bins for JES / JER, all on the sparse's edges
@@ -110,22 +139,32 @@ inline void AddBin(TH1D *h, int b, double w, double e2) {
   h->GetSumw2()->AddAt(h->GetSumw2()->At(b) + e2, b);
 }
 
+// generator of a system's MC
+inline std::vector<TString> MCLines(const TString &system) {
+  if (system == "pp") {
+    return {"PYTHIA8"};
+  }
+  if (system == "OO") {
+    return {"OO MC"};
+  }
+  return {"PYTHIA8 + HYDJET", "#hat{p}_{T} > 15 GeV"};
+}
+
 // sample, region, cent lines; data: the HLT path instead of the MC sample;
-// pp: ak4PF, no centrality line
+// pp: no centrality line
 inline std::vector<TString> InfoLines(const Region &eta, const Region &cent,
-                                      bool isMC = true,
-                                      const TString &trigger = "",
-                                      bool pp = false) {
-  if (pp) {
-    return {isMC ? TString("PYTHIA8") : trigger, "ak4PF", eta.title,
-            "|v_{z}| < 15 cm"};
+                                      bool isMC, const TString &trigger,
+                                      const TString &system,
+                                      const TString &collection) {
+  std::vector<TString> l =
+      isMC ? MCLines(system) : std::vector<TString>{trigger};
+  l.push_back(collection);
+  l.push_back(eta.title);
+  if (system != "pp") {
+    l.push_back("Centrality " + cent.title);
   }
-  if (!isMC) {
-    return {trigger, "akCs4PF", eta.title, "Centrality " + cent.title,
-            "|v_{z}| < 15 cm"};
-  }
-  return {"PYTHIA8 + HYDJET", "#hat{p}_{T} > 15 GeV",     "akCs4PF",
-          eta.title,          "Centrality " + cent.title, "|v_{z}| < 15 cm"};
+  l.push_back("|v_{z}| < 15 cm");
+  return l;
 }
 
 #endif
