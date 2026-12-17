@@ -291,7 +291,7 @@ void DrawGraphs(const TString &name, std::vector<TGraphErrors *> g,
   c->SetLogx();
   TH1D *frame = new TH1D(name + "_frame", "", 1, xLo, xHi);
   frame->SetDirectory(nullptr);
-  TuneSingle(frame, "p_{T}^{gen} [GeV]", yTitle);
+  TuneSingle(frame, "p_{T}^{gen} (GeV)", yTitle);
   frame->GetXaxis()->SetMoreLogLabels();
   frame->GetXaxis()->SetNoExponent();
   const double span = std::max(hi - lo, 0.02);

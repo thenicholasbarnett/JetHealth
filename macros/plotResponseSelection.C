@@ -321,7 +321,7 @@ void DrawResponseSelection(const PlotInput &in, const Region &cent,
       frame->GetXaxis()->SetLabelSize(0.0);
       frame->GetYaxis()->SetTitle(
           jes ? "#LTp_{T} / p_{T}^{gen}#GT"
-              : "JER = #sigma / #LTp_{T} / p_{T}^{gen}#GT");
+              : "#sigma / #LTp_{T} / p_{T}^{gen}#GT");
       frame->GetYaxis()->SetTitleSize(0.045 * ts);
       // JES tick labels carry four digits (1.005)
       frame->GetYaxis()->SetTitleOffset(jes ? 2.0 : 1.6);
@@ -359,7 +359,7 @@ void DrawResponseSelection(const PlotInput &in, const Region &cent,
       TH1D *rframe = new TH1D(name + "_rframe", "", 1, kRxPtMin, xHi);
       rframe->SetDirectory(nullptr);
       const double rPad = 0.1 * (rHi - rLo) + 0.002;
-      TuneRatio(rframe, "p_{T}^{gen} [GeV]", "/ all", rLo - rPad, rHi + rPad);
+      TuneRatio(rframe, "p_{T}^{gen} (GeV)", "/ all", rLo - rPad, rHi + rPad);
       rframe->GetXaxis()->SetMoreLogLabels();
       rframe->GetXaxis()->SetNoExponent();
       rframe->Draw("AXIS");

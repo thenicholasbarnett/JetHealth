@@ -729,8 +729,7 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
   }
   auto newOut = [&](const TString &d, const TString &stem) {
     return Out{outDir + "/" + d, stem,
-               grids ? new Grid(MakeGrid(stem + "_grid", nCol, nRow))
-                     : nullptr,
+               grids ? new Grid(MakeGrid(stem + "_grid", nCol, nRow)) : nullptr,
                ns};
   };
 
@@ -799,9 +798,9 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
           hy[s]->Scale(1e3);
         }
       }
-      if (DrawHistPanel(cv, stem, hy, sampleNames, "hiHF [GeV]",
-                        logy ? "1/N dN/dhiHF [GeV^{-1}]"
-                             : "1/N dN/dhiHF [10^{-3} GeV^{-1}]",
+      if (DrawHistPanel(cv, stem, hy, sampleNames, "hiHF (GeV)",
+                        logy ? "1/N dN/dhiHF (GeV^{-1})"
+                             : "1/N dN/dhiHF (10^{-3} GeV^{-1})",
                         logx, logy, info, right, 20.0, xHi)) {
         for (size_t t = 0; t < tables.size(); t++) {
           const Color_t col = SampleColor(tables[t].first, ns);
@@ -858,10 +857,10 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
             pt[s]->Scale(1.0 / h[s].nEvents, "width");
           }
         }
-        const char *yTitle = perEvt ? "1/N_{evt} dN/dp_{T}^{raw} [GeV^{-1}]"
-                                    : "dN/dp_{T}^{raw} [GeV^{-1}]";
+        const char *yTitle = perEvt ? "1/N_{evt} dN/dp_{T}^{raw} (GeV^{-1})"
+                                    : "dN/dp_{T}^{raw} (GeV^{-1})";
         DrawBoth(o, cents[c].key, c, [&](TwoPad &cv, const TString &nm) {
-          return DrawHistPanel(cv, nm, pt, sampleNames, "p_{T}^{raw} [GeV]",
+          return DrawHistPanel(cv, nm, pt, sampleNames, "p_{T}^{raw} (GeV)",
                                yTitle, false, true, info(c), right, 15.0,
                                500.0);
         });
@@ -935,12 +934,12 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
         fitInfo.push_back(fit == "dgauss" ? "double Gaussian fit"
                                           : "Gaussian core fit");
         DrawBoth(oJes, cents[c].key, c, [&](TwoPad &cv, const TString &nm) {
-          return DrawGraphPanel(cv, nm, jes, sampleNames, "p_{T}^{gen} [GeV]",
+          return DrawGraphPanel(cv, nm, jes, sampleNames, "p_{T}^{gen} (GeV)",
                                 "#LTp_{T}^{raw} / p_{T}^{gen}#GT", fitInfo,
                                 right, gEdges.front(), gEdges.back(), true);
         });
         DrawBoth(oJer, cents[c].key, c, [&](TwoPad &cv, const TString &nm) {
-          return DrawGraphPanel(cv, nm, jer, sampleNames, "p_{T}^{gen} [GeV]",
+          return DrawGraphPanel(cv, nm, jer, sampleNames, "p_{T}^{gen} (GeV)",
                                 "#sigma / #LTp_{T}^{raw} / p_{T}^{gen}#GT",
                                 fitInfo, right, gEdges.front(), gEdges.back(),
                                 false);
@@ -975,7 +974,7 @@ void plotPromptVsRereco(TString prompt, TString rereco, TString label,
           }
         }
         DrawBoth(oMean, cents[c].key, c, [&](TwoPad &cv, const TString &nm) {
-          return DrawGraphPanel(cv, nm, m, sampleNames, "p_{T}^{raw} [GeV]",
+          return DrawGraphPanel(cv, nm, m, sampleNames, "p_{T}^{raw} (GeV)",
                                 Form("#LT%s#GT", tn.Data()), info(c), right,
                                 pfEdges.front(), pfEdges.back(), false);
         });

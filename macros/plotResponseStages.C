@@ -18,8 +18,12 @@
 // centrality class, into <label>/<collection>/<cent>/response_stages/:
 //   jes/  jer/   all levels vs pT^gen
 //   dist/        response distributions for a few pT^gen bins
+//   jes_final/  jer_final/  the last level alone (every correction the output
+//                has), tight y range; jes_final also as a table (.txt) of
+//                (JES - 1) in %, JER in %, per pT^gen bin
 // Ion outputs also get every centrality class on one plot, per level, in
-// <label>/<collection>/response_stages_cent/{jes,jer}/
+// <label>/<collection>/response_stages_cent/{jes,jer}/, the last level also
+// with the tight y range in {jes_final,jer_final}/
 
 #ifdef __CLING__
 // interpreted: no build needed, headers only
@@ -47,9 +51,11 @@ R__ADD_INCLUDE_PATH(external)
 #include "nsbsw/plotting/Colors.h"
 #include "nsbsw/plotting/PlotStyle.h"
 #include "plotting/Population.h"
+#include "plotting/Response.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <iostream>
 #include <exception>
 #include <string>
@@ -60,149 +66,10 @@ using namespace nsbsw::fitting;
 
 namespace {
 
-// JES / JER plots start here (below, the forest's reco threshold)
-constexpr double kRsPtMin = 20.0;
-
 // pT^gen bins (low edges) shown as distributions
 const std::vector<double> &RsDistPt() {
   static const std::vector<double> p = {30.0, 100.0, 300.0};
   return p;
-}
-
-// [cent][eta][pT^gen bin][level]
-using StageResp = std::vector<std::vector<std::vector<std::vector<TH1D *>>>>;
-
-// one pass over the filled bins
-StageResp ReadResp(const THnSparse *hs, const std::vector<Region> &cents,
-                   const std::vector<Level> &levels) {
-  using P = PopulationHists;
-  const auto &etas = EtaRegions();
-  const int nPt = hs->GetAxis(P::kRSGenPt)->GetNbins();
-  std::vector<int> levelOf(kNLevels + 2, -1);
-  for (size_t s = 0; s < levels.size(); s++) {
-    levelOf[levels[s].bin] = s;
-  }
-  StageResp resp(cents.size());
-  for (size_t c = 0; c < cents.size(); c++) {
-    resp[c].resize(etas.size());
-    for (size_t e = 0; e < etas.size(); e++) {
-      resp[c][e].resize(nPt);
-      for (int p = 0; p < nPt; p++) {
-        for (size_t s = 0; s < levels.size(); s++) {
-          resp[c][e][p].push_back(NewH(Form("rs_%zu_%zu_%d_%zu", c, e, p, s),
-                                       hs->GetAxis(P::kRSResp)));
-        }
-      }
-    }
-  }
-  std::vector<Int_t> x(hs->GetNdimensions());
-  for (Long64_t i = 0; i < hs->GetNbins(); i++) {
-    const double w = hs->GetBinContent(i, x.data());
-    const double e2 = hs->GetBinError2(i);
-    const int s = levelOf[x[P::kRSLevel]];
-    const int p = x[P::kRSGenPt] - 1;
-    if (s < 0 || p < 0 || p >= nPt) {
-      continue;
-    }
-    const double absEta =
-        hs->GetAxis(P::kRSAbsEta)->GetBinCenter(x[P::kRSAbsEta]);
-    for (size_t c = 0; c < cents.size(); c++) {
-      if (!InCent(hs, P::kRSHiBin, x.data(), cents[c])) {
-        continue;
-      }
-      for (size_t e = 0; e < etas.size(); e++) {
-        if (InRegion(etas[e], absEta)) {
-          AddBin(resp[c][e][p][s], x[P::kRSResp], w, e2);
-        }
-      }
-    }
-  }
-  return resp;
-}
-
-// JES and JER vs pT^gen of one level
-std::pair<TGraphErrors *, TGraphErrors *>
-FitGraphs(const std::vector<std::vector<TH1D *>> &resp, size_t level,
-          const TAxis *ptAxis, Color_t color, int marker) {
-  auto *gJes = new TGraphErrors(), *gJer = new TGraphErrors();
-  for (size_t p = 0; p < resp.size(); p++) {
-    const double pt =
-        TMath::Sqrt(ptAxis->GetBinLowEdge(p + 1) * ptAxis->GetBinUpEdge(p + 1));
-    if (pt < kRsPtMin) {
-      continue;
-    }
-    const GaussFit f = FitIterGauss(resp[p][level]);
-    // one filled bin fits perfectly
-    if (!f.ok || f.mean <= 0 || f.meanErr <= 0) {
-      continue;
-    }
-    const int n = gJes->GetN();
-    gJes->SetPoint(n, pt, f.mean);
-    gJes->SetPointError(n, 0, f.meanErr);
-    gJer->SetPoint(n, pt, f.Resolution());
-    gJer->SetPointError(n, 0, f.ResolutionErr());
-  }
-  for (TGraphErrors *g : {gJes, gJer}) {
-    g->SetMarkerStyle(marker);
-    g->SetMarkerColor(color);
-    g->SetLineColor(color);
-    g->SetLineWidth(2);
-    g->SetMarkerSize(marker == 33 ? 1.6 : 1.1);
-  }
-  return {gJes, gJer};
-}
-
-// JES or JER graphs on one square pad, legend (info lines, then the graphs)
-// top right in the room left above the points
-void DrawGraphs(const std::vector<TGraphErrors *> &g,
-                const std::vector<TString> &titles,
-                const std::vector<TString> &info, bool jes, double xHi,
-                const TString &header, const TString &path) {
-  double lo = 1e9, hi = -1e9;
-  for (const TGraphErrors *gr : g) {
-    for (int i = 0; i < gr->GetN(); i++) {
-      // badly measured points are drawn but don't set the range
-      if (gr->GetEY()[i] > 0.25 * gr->GetY()[i]) {
-        continue;
-      }
-      lo = std::min(lo, gr->GetY()[i] - gr->GetEY()[i]);
-      hi = std::max(hi, gr->GetY()[i] + gr->GetEY()[i]);
-    }
-  }
-  if (hi < lo) {
-    return;
-  }
-  const TString name = gSystem->BaseName(path);
-  TCanvas *c = MakeSquareCanvas(name);
-  c->SetLogx();
-  TH1D *frame = new TH1D(name + "_frame", "", 1, kRsPtMin, xHi);
-  frame->SetDirectory(nullptr);
-  const double row = 0.034, legH = row * (info.size() + g.size());
-  // points end below the legend
-  const double fPts = (0.88 - legH - 0.12) / 0.80;
-  const double span = std::max(hi - lo, 0.01);
-  const double yLo = lo - 0.1 * span;
-  frame->GetYaxis()->SetRangeUser(yLo, yLo + 1.15 * span / fPts);
-  TuneSingle(frame, "p_{T}^{gen} [GeV]",
-             jes ? "JES = #LTp_{T} / p_{T}^{gen}#GT"
-                 : "JER = #sigma / #LTp_{T} / p_{T}^{gen}#GT");
-  frame->GetXaxis()->SetMoreLogLabels();
-  frame->GetXaxis()->SetNoExponent();
-  frame->Draw("AXIS");
-  if (jes) {
-    DrawRefLine(kRsPtMin, xHi, 1.0, kGray + 2);
-  }
-  for (TGraphErrors *gr : g) {
-    gr->Draw("P SAME");
-  }
-  TLegend *leg = InfoLegend(0.40, 0.89, 0.93, row, 0.028, info, g.size());
-  for (size_t s = 0; s < g.size(); s++) {
-    leg->AddEntry(g[s], titles[s], "p");
-  }
-  leg->Draw();
-  DrawHeader(c, header, 0.035, 0.935);
-  c->SaveAs(path + ".png");
-  delete c;
 }
 
 void DrawCollection(const PlotInput &in, const TString &label,
@@ -227,7 +94,7 @@ void DrawCollection(const PlotInput &in, const TString &label,
   for (size_t ic = 0; ic < cents.size(); ic++) {
     const Region &cent = cents[ic];
     const TString outDir = PlotDir(base, label, in, cent) + "/response_stages";
-    for (const char *d : {"jes", "jer", "dist"}) {
+    for (const char *d : {"jes", "jer", "jes_final", "jer_final", "dist"}) {
       gSystem->mkdir(outDir + "/" + d, true);
     }
     const std::vector<TString> sample = SampleLines(dataset, in, cent);
@@ -250,6 +117,23 @@ void DrawCollection(const PlotInput &in, const TString &label,
             FitGraphs(resp, s, ptAxis, levels[s].color, levels[s].marker));
         gJes.push_back(fits[ic][r][s].first);
         gJer.push_back(fits[ic][r][s].second);
+      }
+      {
+        const size_t l = FinalLevel(levels);
+        const std::vector<TString> lines =
+            info({regions[r].title, levels[l].title});
+        const TString tail = Form("%s_%s_%s", label.Data(),
+                                  regions[r].key.Data(), cent.key.Data());
+        DrawFinal({gJes[l]}, {}, lines, true, ptAxis->GetXmax(), in.header,
+                  outDir + "/jes_final/response_jes_final_" + tail);
+        DrawFinal({gJer[l]}, {}, lines, false, ptAxis->GetXmax(), in.header,
+                  outDir + "/jer_final/response_jer_final_" + tail);
+        if (gJes[l]->GetN()) {
+          WriteFinal(gJes[l], gJer[l], ptAxis,
+                     label + ", " + in.collection + ", " + regions[r].key +
+                         ", " + cent.key + ", " + levels[l].title,
+                     outDir + "/jes_final/response_final_" + tail);
+        }
       }
       for (bool jes : {true, false}) {
         const char *q = jes ? "jes" : "jer";
@@ -347,7 +231,7 @@ void DrawCollection(const PlotInput &in, const TString &label,
   const std::vector<int> markers = {24, 20, 21, 33, 34, 25};
   const TString outDir =
       PlotDir(base, label, in, {0, 0, "", ""}) + "response_stages_cent";
-  for (const char *d : {"jes", "jer"}) {
+  for (const char *d : {"jes", "jer", "jes_final", "jer_final"}) {
     gSystem->mkdir(outDir + "/" + d, true);
   }
   for (size_t s = 0; s < nLv; s++) {
@@ -378,6 +262,11 @@ void DrawCollection(const PlotInput &in, const TString &label,
         const char *q = jes ? "jes" : "jer";
         TString lv = levels[s].title;
         lv.ReplaceAll(" + ", "_").ReplaceAll(" ", "_");
+        if (s == FinalLevel(levels)) {
+          DrawFinal(g, t, lines, jes, ptAxis->GetXmax(), in.header,
+                    Form("%s/%s_final/response_%s_final_%s_%s", outDir.Data(),
+                         q, q, label.Data(), regions[r].key.Data()));
+        }
         DrawGraphs(g, t, lines, jes, ptAxis->GetXmax(), in.header,
                    Form("%s/%s/response_%s_%s_%s_%s", outDir.Data(), q, q,
                         label.Data(), regions[r].key.Data(), lv.Data()));

@@ -278,7 +278,7 @@ void VpFrame(const TString &name, const std::vector<TGraph *> &g,
   TH1D *frame = new TH1D(name + "_frame", "", 1, kVpTMin, kVpTMax);
   frame->SetDirectory(nullptr);
   frame->GetYaxis()->SetRangeUser(yLo, yHi);
-  frame->GetXaxis()->SetTitle("p_{T}^{veto} [GeV]");
+  frame->GetXaxis()->SetTitle("p_{T}^{veto} (GeV)");
   frame->GetYaxis()->SetTitle(yTitle);
   for (TAxis *a : {frame->GetXaxis(), frame->GetYaxis()}) {
     a->CenterTitle();

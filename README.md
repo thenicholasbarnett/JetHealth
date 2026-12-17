@@ -286,6 +286,8 @@ Into `<output>/<label>/<collection>/<cent>/` (`inclusive` in pp):
 | Macro | Dir | |
 | - | - | - |
 | `plotResponseStages` | `response_stages/` | JES, JER vs pT^gen and response distributions, every level overlaid. Ions: also `<collection>/response_stages_cent/`, every centrality class overlaid per level |
+| | `response_stages/{jes,jer}_final/` | the last level alone with a tight y range, and as a table (`.txt`): JES - 1 and JER in % |
+| `plotFinalCompare` | `<label>/final/`, `final_cent/` | pp and ion MC on one plot, each at its last level, inclusive and per centrality class; `nosmear*/`: pp without JER smearing |
 | `plotStages` | `stages/` | pT and eta after each level; `-inputMC`: last level, data / MC |
 | `plotPopulation` * | `population/<jets>/<map>/` | corrected pT of PF, calo, gen jets: all, veto map, event veto, both |
 | `plotPopulationEtaPhi` * | `population/etaphi/` | the same in eta-phi, next to the veto map |

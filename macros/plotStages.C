@@ -328,7 +328,7 @@ void DrawStages(const PlotInput &in, const PlotInput *mcIn, const Region &cent,
   for (size_t r = 0; r < regions.size(); r++) {
     DrawOverlay(sp.pt[r], titles, colors,
                 with({in.collection, regions[r].title, "|v_{z}| < 15 cm"}),
-                "p_{T} [GeV]", "dN/dp_{T} [GeV^{-1}]", "/ raw", true, false, 0,
+                "p_{T} (GeV)", "dN/dp_{T} (GeV^{-1})", "/ raw", true, false, 0,
                 kStagePtMin, in.header,
                 Form("%s/pt/stages_pt_%s_%s_%s", outDir.Data(), label.Data(),
                      regions[r].key.Data(), cent.key.Data()));
@@ -388,8 +388,8 @@ void DrawStages(const PlotInput &in, const PlotInput *mcIn, const Region &cent,
                                        hd->GetXaxis()->GetBinLowEdge(bLo))};
     DrawOverlay({hm, hd},
                 {"MC, " + mc.levels[lM].title, "Data, " + sp.levels[lD].title},
-                {kBlack, KlimtRed()}, with(lines), "p_{T} [GeV]",
-                "1/N dN/dp_{T} [GeV^{-1}]", "data / MC", true, true, 0,
+                {kBlack, KlimtRed()}, with(lines), "p_{T} (GeV)",
+                "1/N dN/dp_{T} (GeV^{-1})", "data / MC", true, true, 0,
                 hd->GetXaxis()->GetBinLowEdge(bLo), in.header,
                 Form("%s/datamc/stages_datamc_%s_%s_%s", outDir.Data(),
                      label.Data(), regions[r].key.Data(), cent.key.Data()));

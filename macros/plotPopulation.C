@@ -264,8 +264,8 @@ void DrawPopulation(const PlotInput &in, const Region &cent,
         hm[0]->GetXaxis()->SetRange(firstBin, lastBin);
         hm[0]->GetXaxis()->SetLabelSize(0.0);
         hm[0]->GetYaxis()->SetRangeUser(0.5 * yMin, 3.0 * yMax);
-        hm[0]->GetYaxis()->SetTitle(norm ? "1/N dN/dp_{T} [GeV^{-1}]"
-                                         : "dN/dp_{T} [GeV^{-1}]");
+        hm[0]->GetYaxis()->SetTitle(norm ? "1/N dN/dp_{T} (GeV^{-1})"
+                                         : "dN/dp_{T} (GeV^{-1})");
         hm[0]->GetYaxis()->SetTitleSize(0.045 * ts);
         hm[0]->GetYaxis()->SetTitleOffset(1.6);
         hm[0]->GetYaxis()->SetLabelSize(0.045 * ts);
@@ -331,8 +331,8 @@ void DrawPopulation(const PlotInput &in, const Region &cent,
         // counts, every selection is a subset of all jets)
         const double pad = 0.08 * (rHi - rLo) + 0.005;
         TuneRatio(hr[0],
-                  k ? Form("p_{T,leading}^{%s} [GeV]", ptSym.Data())
-                    : Form("p_{T}^{%s} [GeV]", ptSym.Data()),
+                  k ? Form("p_{T,leading}^{%s} (GeV)", ptSym.Data())
+                    : Form("p_{T}^{%s} (GeV)", ptSym.Data()),
                   "/ all", rLo - pad, rHi + 0.5 * pad);
         hr[0]->GetXaxis()->SetRange(firstBin, lastBin);
         hr[0]->Draw("hist");
